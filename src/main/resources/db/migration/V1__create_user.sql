@@ -1,0 +1,20 @@
+CREATE TABLE `user` (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    username VARCHAR(64) NOT NULL,
+    nickname VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NULL,
+    grade SMALLINT NOT NULL,
+    team_id BIGINT NULL,
+    role VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    token_ver INT NOT NULL DEFAULT 0,
+    must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+    super_admin_slot TINYINT GENERATED ALWAYS AS (CASE WHEN role = 'SUPER_ADMIN' THEN 1 ELSE NULL END) STORED,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_user_username UNIQUE (username),
+    CONSTRAINT uk_user_email UNIQUE (email),
+    CONSTRAINT uk_user_super_admin UNIQUE (super_admin_slot)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
