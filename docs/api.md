@@ -18,7 +18,7 @@
 | ADMIN         | ADMIN 或 SUPER_ADMIN         |
 | SUPER_ADMIN   | 唯一超级管理员                     |
 
-仅 SUPER_ADMIN 管理普通管理员角色；ADMIN 不得修改其他管理员或超级管理员的账号、密码、状态或绑定，SUPER_ADMIN 可管理 ADMIN/MEMBER。唯一超级管理员通过安全初始化创建，不可停用、退队或降级，不在代码或迁移脚本硬编码密码。所有本人操作取 JWT 身份；路径指定目标时必须验证资源归属。临时密码强制修改期间仅允许登录、auth/me、修改密码。
+仅 SUPER_ADMIN 管理普通管理员角色；ADMIN 不得修改其他管理员或超级管理员的账号、密码、状态或绑定，SUPER_ADMIN 可管理 ADMIN/MEMBER。唯一超级管理员通过安全初始化创建，不可停用、退队或降级，不在代码或迁移脚本硬编码密码。所有本人操作取 JWT 身份；路径指定目标时必须验证资源归属。临时密码强制修改期间仅允许登录、auth/me、修改密码、退出。
 
 ### 1.3 Response 格式
 
@@ -80,7 +80,7 @@
 - JSON 使用 snake_case；所有内部 BIGINT ID 及外部标识使用字符串，计数、Rating、得分使用 JSON 数字，布尔值使用 boolean。
 - 未知或不可获取的数据返回 null，空列表返回 []；0 表示确知为零。PATCH 未传字段表示不修改，显式 null 仅能清空允许为空的字段，拒绝未知字段和越权字段。
 - 日期为 YYYY-MM-DD；时间为带时区 ISO 8601，如 2026-12-03T19:00:00+08:00。数据库时间统一按 UTC 解释/存储，统计日期按 Asia/Shanghai 划分，自然周从周一开始。
-- 所有 start_date/end_date 使用左闭右开区间；日期区间须同时提供，start_date < end_date，默认最近 7 个自然日（含今天），最多 366 天。历史全量查询可分页，不直接返回无限数组。
+- 所有 start_date/end_date 使用左闭右开区间；日期区间须同时提供，start_date < end_date，默认最近 7 个已结束自然日，最多 366 天。历史记录可分页，不直接返回无限数组。
 - 新密码建议至少 12 字符，BCrypt UTF-8 长度不得超过 72 字节，不截断、不记录；登录密码不做新密码长度规则以外的强度判断。用户名 1–64 字符，邮箱符合格式且不超过 255，昵称 1–64 字符。grade 为入学年份。
 
 ### 1.6 公共枚举
@@ -91,20 +91,19 @@
 | UserStatus       | ACTIVE, DISABLED, RETIRED                                                                                                              |
 | OjPlatform       | CODEFORCES                                                                                                                             |
 | SyncStatus       | PENDING, RUNNING, SUCCESS, FAILED                                                                                                      |
-| SyncMode         | FULL, INCREMENTAL                                                                                                                      |
+| SyncMode | BACKFILL, INCREMENTAL |
 | BindingStatus    | ACTIVE, UNBOUND                                                                                                                        |
-| StatisticSource  | AUTO（首版）；MANUAL（P1 预留）                                                                                                                 |
-| SnapshotType     | CAPTURED, RECONSTRUCTED（P1 手动快照为 null）                                                                                                 |
+| StatisticSource | AUTO |
+| SnapshotType | CAPTURED, RECONSTRUCTED |
 | Verdict          | ACCEPTED, WRONG_ANSWER, TIME_LIMIT_EXCEEDED, MEMORY_LIMIT_EXCEEDED, RUNTIME_ERROR, COMPILATION_ERROR, PENDING, PARTIAL, OTHER, UNKNOWN |
 | ParticipantType  | OFFICIAL, VIRTUAL, PRACTICE, OUT_OF_COMPETITION, MANAGER, OTHER, UNKNOWN                                                               |
 | ContestType      | CF, ICPC, IOI                                                                                                                          |
 | SessionStatus    | SCHEDULED, ACTIVE, CLOSED, CANCELLED                                                                                                   |
 | AttendanceStatus | PENDING, PRESENT, LATE, ABSENT, LEAVE                                                                                                  |
-| LeaveStatus      | NONE, PENDING, APPROVED, REJECTED                                                                                                      |
 
 ### 1.7 公共错误与接口描述
 
-所有接口默认适用 INVALID_REQUEST、RATE_LIMITED、INTERNAL_ERROR、SERVICE_UNAVAILABLE；认证接口另适用 UNAUTHORIZED、TOKEN_EXPIRED、TOKEN_REVOKED、ACCOUNT_INACTIVE、PASSWORD_CHANGE_REQUIRED（允许改密的接口除外）、FORBIDDEN。各接口下只列额外业务错误，完整映射见末尾。Req 中的字段若未注明可选则为必填。响应示例中的数组仅展示结构，不代表实际数据。
+所有接口默认适用 INVALID_REQUEST、RATE_LIMITED、INTERNAL_ERROR、SERVICE_UNAVAILABLE；认证接口另适用 UNAUTHORIZED、TOKEN_EXPIRED、TOKEN_REVOKED、ACCOUNT_INACTIVE、PASSWORD_CHANGE_REQUIRED（允许临时密码的接口除外）、FORBIDDEN。各接口下只列额外业务错误，完整映射见末尾。Req 中的字段若未注明可选则为必填。响应示例中的数组仅展示结构，不代表实际数据。
 
 ### 1.8 数据一致性
 
@@ -227,7 +226,7 @@ null
 #### 业务规则
 
 1. 验证原密码、新密码规则与不相同。
-2. 同一事务更新 password_hash、tokenver + 1、must_change_password=false；并发改密使用条件更新或行锁。
+2. 同一事务更新 password_hash、token_ver + 1、must_change_password=false；并发改密使用条件更新或行锁。
 3. 成功后所有旧 JWT 失效，客户端清理令牌并重新登录。
 
 #### 错误响应（额外）
@@ -265,7 +264,7 @@ null
 #### 业务规则
 
 1. 检查目标角色和权限；不用于修改本人密码。
-2. 更新密码哈希、tokenver、must_change_password=true，旧 JWT 失效。
+2. 更新密码哈希、token_ver、must_change_password=true，旧 JWT 失效。
 3. 临时密码通过可信渠道通知本人，不通过日志返回。
 
 #### 错误响应（额外）
@@ -275,6 +274,16 @@ null
 | 404  | `USER_NOT_FOUND`        | 用户不存在                 |
 | 400  | `INVALID_PASSWORD`      | 新密码不符合密码规则            |
 | 409  | `PROTECTED_SUPER_ADMIN` | 不允许修改唯一超级管理员的角色或停用其账号 |
+
+### POST /api/v1/auth/logout
+
+统一退出登录。
+
+- Authorization: `AUTHENTICATED`，所有角色共用，允许尚未修改临时密码的账号退出。
+- Request: 本人 Bearer JWT，无请求体。
+- Success: HTTP 204，无响应体。
+
+服务端验证 Token，从 `sub` 取得本人 ID，按 `ver` 有条件地递增该账号的 `token_ver`。此前为该账号签发的 Token 即失效，包含其他设备的 Token。以已失效 Token 重试时返回 HTTP 401 `TOKEN_REVOKED`；不得再次递增版本。
 
 ## 3. User 模块
 
@@ -513,7 +522,7 @@ Path: user_id。
 #### 业务规则
 
 1. 禁止停用自己及唯一超级管理员；遵守角色层级。
-2. 状态实际变化时递增 tokenver；保留历史数据，停用和退队账号不能登录或自动同步。
+2. 状态实际变化时递增 token_ver；保留历史数据，停用和退队账号不能登录或自动同步。
 
 #### 错误响应（额外）
 
@@ -555,7 +564,7 @@ Path: user_id。
 #### 业务规则
 
 1. 只允许 ADMIN 与 MEMBER 相互转换，唯一 SUPER_ADMIN 不可修改。
-2. 实际变化时递增 tokenver，保留历史。
+2. 实际变化时递增 token_ver，保留历史。
 
 #### 错误响应（额外）
 
@@ -567,7 +576,7 @@ Path: user_id。
 
 ## 4. OJ Account 模块
 
-接入 Codeforces 官方公开 API。平台能力由 `GET /api/v1/oj-platforms` 发布。绑定、周期同步和统计均使用公开数据。
+首版通过 OJ Adapter 接入 Codeforces 官方公开 API。平台能力由 `GET /api/v1/oj-platforms` 发布。绑定、周期同步和统计均使用公开数据。
 
 ### Codeforces 账号字段
 
@@ -578,18 +587,18 @@ Path: user_id。
 | `oj_user_id`                    | Codeforces `User` 无独立账号 ID，固定为 `null`。                     |
 | `current_rating` / `max_rating` | `rating` / `maxRating`，JSON 整数。缺失时为 `null`。                |
 | `rating_title` / `avatar_url`   | `rank` / `avatar`。前者是 Rating 称号，后者是头像 URL。缺失时为 `null`。     |
-| `history_complete`              | 是否已完成当前绑定的可访问提交历史全量覆盖。初始为 `false`。只凭最新提交 ID 或最近同步时间无法确认覆盖。 |
+| `history_complete`              | 最近一次成功发布是否完整覆盖该次目标提交窗口。初始为 `false`。查询区间完整性须结合覆盖时间和数据缺口判定。 |
 | `last_synced_at`                | 最近一次成功发布该账号同步结果的时间。首次成功前为 `null`。                          |
 
 预览和绑定使用 `user.info` 验证公开 Handle，可通过 `checkHistoricHandles=true` 查找曾用 Handle。后续读取以核验后的官方 Handle 为准。系统无需用户提供 Codeforces 密码、Cookie 或 API 密钥。见 [Codeforces 用户接口](https://codeforces.com/apiHelp/methods) 和 [User 对象](https://codeforces.com/apiHelp/objects)。
 
-### 全量与增量同步
+### 30 日回填与每日同步
 
-1. 首次绑定在事务提交后入队。未确认完整历史时执行 `FULL`。确认后，每日任务在统计时区次日零点后排队，和手动触发走同一增量流程。每个账号最多有一个待执行或运行中的任务。提交结果前复核账号身份、绑定状态及本地用户状态。
-2. 全量同步用 `user.info` 更新资料，用 `user.status` 从 `from=1` 按页读取公开提交，扫至成功返回空页，再复扫首页变化并核验分页接续。上游以提交 ID 降序返回，偏移分页会因新提交移动。分页保留重叠并校验相邻页锚点，重复提交按 `(account_id, submission_id)` 幂等更新。锚点丢失时从可验证位置重扫，无法验证时继续全量补齐。仅在覆盖确认后设置 `history_complete=true`。错误、超时或达任务预算时保留可恢复进度，不能视为扫完。
-3. 增量从最新页开始，扫描至上次成功同步的已知边界，并继续读取重叠范围以更新近期评测结果。到不了可信边界时回到全量补齐流程。按数值比较上游提交 ID，API 仍以字符串传输。定期复查未终判提交和较早的历史区间。重新评测改变首 AC 或题目难度时重算受影响快照。超出复查范围的旧评测变化可能稍后才反映。
-4. 全量与增量均刷新 `user.rating` 的可访问 Rating 历史，按账号与比赛 ID 更新，只有完整成功的结果才能用于修订已发布记录。`contest.list?gym=false` 的比赛元数据为全队共享缓存，元数据暂缺时仍可发布 Rating 记录，比赛时间及类型字段返回 `null`。
-5. 提交、Rating 历史及快照按同一次成功同步发布，之后才推进成功边界和 `last_synced_at`。部分成功或失败时保留上一次成功发布的数据。任务失败不抹掉已验证的旧覆盖，发现历史缺口时撤销受影响范围的完整性。统计、训练分析和报告从本地已发布结果读取。
+1. 首次绑定在事务提交后入队，回填上海时区最近 30 个已结束自然日。仅成员在该平台及外部账号均无历史绑定时可回填绑定前数据。重绑从新绑定生效时刻开始归集，旧账号记录保留原归属。已经解绑的绑定不再发布新结果。
+2. 每天零点后运行一次定时同步，管理者手动触发沿用同一流程。每个有效绑定最多有一个待执行或运行任务。首次使用 `BACKFILL`，日常使用 `INCREMENTAL`，发现缺口时在 30 日范围内补齐。已发布的较早记录保留。
+3. 用 `user.info` 刷新资料，`user.status` 从最新页开始取提交并按时间筛选，扫描到已验证的重叠边界、目标窗口起点或上游空页。分页保留可校验的重叠，按 `(oj_account_id, submission_id)` 去重，并复查同步重叠范围内的未终判提交。无法验证接续时，本次受影响区间标记为覆盖不足。
+4. 从 `user.rating` 拉取 Rating 变化，在本地保留该绑定归集范围内的比赛记录。使用共享缓存补充比赛元数据。无开赛时间的记录可展示为时间未知，但确认归属区间前不计入日期统计及曲线。
+5. 提交、Rating 历史、覆盖范围和日终快照在同一次成功同步发布，之后才推进成功边界和 `last_synced_at`。失败时保留上一次成功发布的数据。发布前复核账号身份、绑定有效性和用户状态。查询只读取本地已发布数据。
 
 ### 上游限流与失败
 
@@ -733,7 +742,7 @@ Path: user_id。
 1. 用 `user.info` 核验 Handle 后创建绑定。`identifier` 保存输入的标识，`oj_username` 保存官方返回的 Handle。
 2. 每用户最多一个 ACTIVE Codeforces 账号，同一规范 Handle 不得同时归属多名成员。账号归属由管理者人工确认。
 3. 相同用户重复绑定同一规范 Handle 返回 HTTP 200 和原记录。已有其他 ACTIVE 账号或该 Handle 已归属其他成员时返回相应的 HTTP 409。
-4. 事务提交后安排首次全量同步。绑定成功时的 `PENDING` 代表同步仍待完成。
+4. 事务提交后安排首个窗口回填。绑定成功时的 `PENDING` 代表同步仍待完成。
 
 #### 错误响应（额外）
 
@@ -880,7 +889,7 @@ Path: account_id；无请求体。
 
 #### 业务规则
 
-1. 逻辑解绑，不物理删除；绑定状态改为 UNBOUND，记录解绑时间，停止同步。
+1. 逻辑解绑，不物理删除；设置 `unbound_at`，状态返回 UNBOUND，停止同步。后续绑定创建新记录，不改写历史归属。
 2. 重复解绑返回 204。已发布的历史统计、比赛和提交保留，进行中的同步不再发布新结果。
 
 #### 错误响应（额外）
@@ -913,7 +922,7 @@ Path: account_id；无请求体。
 
 #### 业务规则
 
-1. 后台任务被接受后返回 HTTP 202。服务端按历史覆盖选择 `FULL` 或 `INCREMENTAL`，与每日任务使用同一账号互斥和上游限流规则。
+1. 后台任务被接受后返回 HTTP 202。服务端按覆盖范围选择 `BACKFILL` 或 `INCREMENTAL`，与每日任务使用同一账号互斥和上游限流规则。
 2. 同一账号有 `PENDING` 或 `RUNNING` 任务时返回 HTTP 409 `SYNC_IN_PROGRESS`。客户端触发过于频繁时按全局规范返回 HTTP 429 `RATE_LIMITED`。
 3. 异步成功、失败及历史覆盖通过 `GET /api/v1/oj-accounts/{account_id}/sync-status` 查询。
 
@@ -947,6 +956,10 @@ Path: account_id。
     "sync_mode": "INCREMENTAL",
     "history_complete": true,
     "last_synced_at": "2026-12-03T00:05:00+08:00",
+    "submission_covered_from": "2026-11-03T00:00:00+08:00",
+    "submission_covered_until": "2026-12-03T00:00:00+08:00",
+    "rating_covered_from": "2026-11-03T00:00:00+08:00",
+    "rating_covered_until": "2026-12-03T00:00:00+08:00",
     "last_error_code": "OJ_API_TIMEOUT",
     "last_error_message": "Codeforces 请求超时"
 }
@@ -956,7 +969,7 @@ Path: account_id。
 
 1. 已授权的状态查询固定返回 HTTP 200。`sync_status` 表示最新任务状态，`sync_mode` 在任务模式未确定时为 `null`。`last_synced_at` 始终是最近一次成功发布时间。
 2. 最近任务为 `FAILED` 时返回业务错误码与经过处理的说明，其余状态下 `last_error_code` 和 `last_error_message` 为 `null`。异步上游失败不会更改此前的 HTTP 202。
-3. `history_complete` 只表示已验证的可访问提交历史覆盖，不代表当前任务成功，也不表示每项资料或比赛元数据都可获取。
+3. `history_complete` 表示最近一次成功发布的目标提交窗口已验证完整。状态响应另含 `submission_covered_from`、`submission_covered_until`、`rating_covered_from`、`rating_covered_until`，均可空。提交与 Rating 覆盖分别判断。
 
 #### 错误响应（额外）
 
@@ -988,7 +1001,7 @@ Path: account_id。
 
 #### 业务规则
 
-1. 仅为 ACTIVE 用户的 ACTIVE Codeforces 绑定入队，已有待执行或运行任务的账号计入 `skipped_count`。按账号选择全量或增量。
+1. 仅为 ACTIVE 用户的 ACTIVE Codeforces 绑定入队，已有待执行或运行任务的账号计入 `skipped_count`。按账号选择窗口回填或增量。
 2. HTTP 202 表示接受任务。按账号使用 `GET /api/v1/oj-accounts/{account_id}/sync-status` 查询结果。
 
 #### 错误响应（额外）
@@ -1016,11 +1029,11 @@ Path: account_id。
 
 ### 每日快照与区间
 
-- 统计时区为 `Asia/Shanghai`。单日为当日零点至次日零点，周从周一开始，月按自然月。调用方使用同一 `start_date` / `end_date` 契约传入日、周或月的左闭右开区间。
-- 快照以 `statistic_date` 次日零点为截点。累计提交与过题使用截点前数据，历史 Rating 取截点前最后一条 `RatingChange.newRating`，按 `rating_updated_at` 定位。首次 Rating 结算之前返回 `null`，不使用当前 Rating 或首条记录的 `oldRating` 倒填。没有 Rated 历史的账号 Rating 为 `null`，其他指标仍可完整。
-- `source=AUTO` 保留原有来源枚举。`snapshot_type=CAPTURED` 表示每日任务按当日截点发布的快照。`RECONSTRUCTED` 表示之后根据提交和 Rating 历史回填或重算的快照。`updated_at` 是实际写入时间。重建使用同步时可获取的终判和题目元数据，过去的评测和难度可能与原日采集结果不同。
-- 首次全量同步完成后，首版默认回填最近 90 个已结束自然日，并生成首日前一天的累计基线。累计量仍使用早于回填窗口的可访问历史。更早区间若有已验证的本地历史，可按同一规则重建，无法确认覆盖时按缺失返回。当前未结束日不发布日终快照。
-- `data_complete` 表示当前接口范围内计算所需的数据已发布且覆盖可确认，周期累计变化需要区间边界和累计基线可用。快照可带已知字段，口径无法确认的统计字段返回 `null`。未经同步的空结果与已确认的零通过数用 `data_complete` 和 `null` 区分。已知没有 Rating 或某题难度未知并不单独构成历史缺口。
+- 统计时区为 `Asia/Shanghai`，周从周一开始，月按自然月。日期使用左闭右开区间。当前未结束日不发布日终快照。查询当前周/月时，前端将统计结束日期截到已成功覆盖的日期边界，并标明实际截止时间。
+- 快照截至 `statistic_date` 次日零点。累计过题和累计提交只反映该绑定已覆盖的数据。快照 Rating 使用截点前最后一场可归属且已结算比赛的 `new_rating`，以比赛开始时间排序。无可用基准时返回 `null`。
+- `source=AUTO`。`snapshot_type=CAPTURED` 表示当日采集的快照。`RECONSTRUCTED` 表示后续回填或重算。`updated_at` 是实际写入时间。
+- 兼容字段名 `solved_change` 表示查询区间内 AC 的不同题目数，从提交明细按稳定题目标识去重。`submission_change` 表示区间内不同提交 ID 数。按成员汇总时，仅取符合其绑定归属的提交，并在成员、平台和周期内跨绑定去重。
+- `data_complete` 表示请求区间所需数据覆盖可确认。无法核实覆盖时受影响字段返回 `null`，界面显示数据不足。已验证范围内确实零提交时返回 0。缺少 Rating 基准时，Rating 变化返回 `null`，提交指标仍可正常返回。
 
 ### GET /api/v1/statistics/{user_id}
 
@@ -1079,10 +1092,10 @@ Path: user_id。Query: start_date、end_date（同时提供或同时省略）；
 
 #### 业务规则
 
-1. 日、周、月共用此接口与响应结构。`solved_change`、`submission_change` 分别使用 `end_date` 前一日与 `start_date` 前一日的累计值差，`rating_before` 和 `rating_after` 为对应的账号边界 Rating。任一所需边界无法确认时，受影响差值为 `null`。Rating 涨幅要求两个 Rating 都已知。
+1. 日、周、月共用此接口。响应中的 `start_date` 和 `end_date` 标明统计边界。过题和提交按请求区间直接统计明细。`rating_before` 和 `rating_after` 为区间起点和终点前最近的已知 Rating，涨幅要求两者都已知。
 2. 趋势按日升序。缺失日以该日 `statistic_date`、其余快照字段 `null` 和 `data_complete=false` 返回。累计值不按日求和，未完成的当日不使用实时值代替日终数据。
-3. `platforms` 保留原数组结构。指定 `account_id` 时按该账号统计；未指定时，已解绑账号只参与其原绑定期间。首次绑定的可访问历史可回溯至绑定日前，后续重绑不得把同一自然日或旧账号历史重复计入。历史数据保留在原账号下。
-4. 总增量只汇总已覆盖且无重叠的账号时段，Rating 分账号展示。存在未知时段时，总增量为 `null` 且 `data_complete=false`。无符合条件的账号时 `platforms=[]` 且总指标为 `null`。
+3. `platforms` 保留原数组结构。指定 `account_id` 时按该账号统计；未指定时，已解绑账号只参与其原绑定期间。按 30 日回填和绑定生效时间规则确定可用范围，同一天的不同绑定以实际归集时间切分。历史数据保留在原账号下。
+4. 区间总量只使用可确认覆盖的绑定时段并跨绑定去重，Rating 分账号展示。请求范围存在未知时段时，受影响总量为 `null` 且 `data_complete=false`。无符合条件的账号时 `platforms=[]` 且总指标为 `null`。
 
 #### 错误响应（额外）
 
@@ -1139,7 +1152,7 @@ Path: user_id；Query: platform（可选）。
 #### 业务规则
 
 1. 读取当前 ACTIVE Codeforces 绑定最新已发布的日终快照，保留实际 `statistic_date`。无快照时 `platforms=[]`、累计总量为 `null`、`data_complete=false`。
-2. 数据是该 Codeforces 账号的累计公开训练量，包含可确认的绑定日前历史。对应快照累计字段无法确认时返回 `null`。
+2. 数据仅反映该绑定已确认覆盖的累计训练量。对应快照累计字段无法确认时返回 `null`。
 
 #### 错误响应（额外）
 
@@ -1194,68 +1207,6 @@ Path: account_id；Query: start_date、end_date（遵循全局日期规范）。
 | ---- | ---------------------- | ------------- |
 | 404  | `OJ_ACCOUNT_NOT_FOUND` | 本地 OJ 账号不存在   |
 | 400  | `INVALID_DATE_RANGE`   | 日期区间非法或超过允许范围 |
-
-### PUT /api/v1/oj-accounts/{account_id}/statistics/{date}
-
-手动填报日快照
-
-- Method: `PUT`
-- URL: `/api/v1/oj-accounts/{account_id}/statistics/{date}`
-- Authorization: `SELF_OR_ADMIN`
-- Success: HTTP 201（创建）/ 200（更新，P1 预留）
-
-本路由为 P1 预留。首版不开放手动填报，日快照由自动同步与历史回填提供。
-
-#### Request
-
-Path: account_id、date（YYYY-MM-DD）。Body 为完整快照，未知值显式 null；至少一项有效。
-
-```json
-{
-    "total_solved": 350,
-    "total_submissions": 500,
-    "rating": 1500,
-    "difficulty_distribution": {
-        "800": 100,
-        "unknown": 250
-    }
-}
-```
-
-#### Response（data）
-
-```json
-{
-    "statistic_date": "2026-12-02",
-    "total_solved": 350,
-    "total_submissions": 500,
-    "rating": 1500,
-    "difficulty_distribution": {
-        "800": 100,
-        "unknown": 250
-    },
-    "source": "MANUAL",
-    "snapshot_type": null,
-    "data_complete": false,
-    "updated_at": "2026-12-03T00:05:00+08:00"
-}
-```
-
-#### 业务规则
-
-1. 按账号、日期唯一键 Upsert，首次创建 201，覆盖手动记录 200。
-2. 只接受累计数据；非负整数、难度分布为非负整数映射，已知难度总和不得超过 total_solved；Rating 可空。
-3. 不可填未来日期或不属于绑定有效期的日期，不覆盖 AUTO 记录；自动采集可在有效采集后替换 MANUAL，但不得累加。
-4. 历史计数可能因平台修正下降，保留事实值并标记异常，不默默钳制为零。
-
-#### 错误响应（额外）
-
-| HTTP | Code                       | Description     |
-| ---- | -------------------------- | --------------- |
-| 404  | `OJ_ACCOUNT_NOT_FOUND`     | 本地 OJ 账号不存在     |
-| 409  | `ACCOUNT_UNBOUND`          | 账号已解绑，不能执行写入或同步 |
-| 400  | `INVALID_STATISTIC`        | 训练统计值不合法        |
-| 409  | `AUTO_STATISTIC_PROTECTED` | 不能覆盖自动采集的统计记录   |
 
 ### GET /api/v1/submissions
 
@@ -1313,7 +1264,7 @@ Query: account_id（必填）；start_date、end_date、difficulty（整数字�
 
 ### GET /api/v1/oj-accounts/{account_id}/solved-problems
 
-首次通过题目统计
+区间通过题目列表
 
 - Method: `GET`
 - URL: `/api/v1/oj-accounts/{account_id}/solved-problems`
@@ -1336,7 +1287,7 @@ Path: account_id；Query: start_date、end_date、difficulty、tag、page、page
             "tags": [
                 "math"
             ],
-            "first_ac_at": "2026-12-02T15:00:00+08:00"
+            "first_ac_in_range_at": "2026-12-02T15:00:00+08:00"
         }
     ],
     "page": 1,
@@ -1349,8 +1300,8 @@ Path: account_id；Query: start_date、end_date、difficulty、tag、page、page
 
 #### 业务规则
 
-1. 先按账号和稳定 `problem_id` 在全历史找最早的 `ACCEPTED` 提交，再按 `first_ac_at` 使用请求日期筛选。时间相同取数值较小的提交 ID。重复通过不增加题数。难度筛选沿用整数字符串，标签可重叠。
-2. 只有可验证所需提交历史及首次通过时才返回 `data_complete=true`。历史未完整时列表仅显示已知结果，`first_ac_at` 可能在补齐后提前。无法构造稳定题目 ID 的通过记录不参与去重，受影响范围标记不完整。
+1. 先按请求日期和账号归属筛选 `ACCEPTED` 提交，再按稳定 `problem_id` 去重。取区间内最早通过时间作为 `first_ac_in_range_at`。时间相同取数值较小的提交 ID。难度筛选沿用整数字符串，标签可重叠。
+2. 请求区间覆盖可验证时返回 `data_complete=true`。覆盖不足时仅显示已知结果，标记 `data_complete=false`。无法构造稳定题目 ID 的通过记录不参与去重，受影响范围标记不完整。
 
 #### 错误响应（额外）
 
@@ -1363,14 +1314,14 @@ Path: account_id；Query: start_date、end_date、difficulty、tag、page、page
 
 ### 首版比赛来源与字段
 
-首版个人比赛列表、详情和训练分析中的比赛计数只覆盖 `user.rating` 返回的 Rated 参赛记录，包括 Rating 差值恰好为 0 的记录。未产生 Rating 记录的比赛、虚拟参赛、赛后补题、Gym 和私有赛事不在首版个人比赛覆盖内。Rating 历史由比赛列表分页提供，`rating_updated_at` 是绘制 Rating 曲线的时间轴。见 [Codeforces Rating 历史接口](https://codeforces.com/apiHelp/methods) 和 [RatingChange 对象](https://codeforces.com/apiHelp/objects)。
+首版个人比赛列表、详情和训练分析中的比赛计数只覆盖 `user.rating` 返回的 Rated 参赛记录，包括 Rating 差值恰好为 0 的记录。未产生 Rating 记录的比赛、虚拟参赛、赛后补题、Gym 和私有赛事不在首版个人比赛覆盖内。Rating 历史由比赛列表分页提供，曲线使用 `contest_start_at` 归属上海时区的比赛日期。比赛开始时间缺失时暂缓绘制该点。见 [Codeforces Rating 历史接口](https://codeforces.com/apiHelp/methods) 和 [RatingChange 对象](https://codeforces.com/apiHelp/objects)。
 
 | API 字段                                                 | 来源和首版规则                                                                                                                           |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | `contest_id` / `contest_name`                          | `user.rating` 的 `contestId` / `contestName`，外部 ID 为字符串。                                                                           |
 | `contest_rank`                                         | `user.rating` 的 `rank`，为 Rating 结算时的排名。                                                                                           |
 | `old_rating` / `new_rating` / `rating_change`          | `oldRating` / `newRating` / `newRating - oldRating`。保留上游 `oldRating` 原值。                                                          |
-| `rating_updated_at`                                    | `ratingUpdateTimeSeconds` 转为带时区 ISO 8601。                                                                                         |
+| `rating_updated_at`                                    | `ratingUpdateTimeSeconds` 转为带时区 ISO 8601，映射 `oj_contests.updated_at`，用于记录结算时间。                                                                                         |
 | `participant_type`                                     | 首版 Rated 记录为 `OFFICIAL`。                                                                                                          |
 | `contest_start_at` / `contest_end_at` / `contest_type` | 共享 `contest.list?gym=false` 元数据按 `contest_id` 匹配。开始时间取 `startTimeSeconds`，结束时间为开始时间加 `durationSeconds`，类型取 `type`。各字段缺失时为 `null`。 |
 | `solved_count` / `score` / `penalty`                   | `user.rating` 无这些值，首版保留字段并返回 `null`。P1 榜单按下文契约补充。                                                                                 |
@@ -1423,7 +1374,7 @@ Query: account_id（必填）；start_date、end_date（成对可选）；partic
 
 #### 业务规则
 
-1. 默认按 `rating_updated_at` 降序，时间相同按 `contest_id` 的数值降序。有日期筛选时按 `contest_start_at` 归属。待补开始时间的记录可在无日期筛选的列表查看，涉及这些记录的日期筛选标记 `data_complete=false`。
+1. 默认按 `contest_start_at` 降序，未知时间置后，时间相同按 `contest_id` 的数值降序。有日期筛选时按 `contest_start_at` 归属。待补开始时间的记录可在无日期筛选的列表查看，涉及这些记录的日期筛选标记 `data_complete=false`。
 2. `data_complete` 只说明已同步的 Rated 记录能否覆盖本次查询，和提交历史同步完整性分别判定。成功同步后确认无 Rated 记录时可返回空列表且 `data_complete=true`。
 
 #### 错误响应（额外）
@@ -1624,13 +1575,7 @@ Query: start_date、end_date、status、page、page_size（可选）。
                 "user_id": "1001",
                 "session_id": "5001",
                 "status": "PRESENT",
-                "check_in_at": "2026-12-03T19:05:00+08:00",
-                "leave_status": "NONE",
-                "leave_reason": null,
-                "leave_requested_at": null,
-                "reviewed_by": null,
-                "reviewed_at": null,
-                "review_comment": null
+                "check_in_at": "2026-12-03T19:05:00+08:00"
             }
         }
     ],
@@ -1683,19 +1628,12 @@ Path: session_id。
     "late_count": 0,
     "absent_count": 0,
     "leave_count": 0,
-    "pending_count": 0,
     "my_record": {
         "id": "6001",
         "user_id": "1001",
         "session_id": "5001",
         "status": "PRESENT",
-        "check_in_at": "2026-12-03T19:05:00+08:00",
-        "leave_status": "NONE",
-        "leave_reason": null,
-        "leave_requested_at": null,
-        "reviewed_by": null,
-        "reviewed_at": null,
-        "review_comment": null
+        "check_in_at": "2026-12-03T19:05:00+08:00"
     }
 }
 ```
@@ -1733,13 +1671,7 @@ Path: session_id；无请求体。
     "user_id": "1001",
     "session_id": "5001",
     "status": "PRESENT",
-    "check_in_at": "2026-12-03T19:05:00+08:00",
-    "leave_status": "NONE",
-    "leave_reason": null,
-    "leave_requested_at": null,
-    "reviewed_by": null,
-    "reviewed_at": null,
-    "review_comment": null
+    "check_in_at": "2026-12-03T19:05:00+08:00"
 }
 ```
 
@@ -1747,8 +1679,8 @@ Path: session_id；无请求体。
 
 1. 从 JWT 取本人 ID；服务端时间 [start_at,end_at) 内才允许签到。
 2. late_at 非空且 now >= late_at 判迟到，否则正常；不接收客户端时间。
-3. 已签到重复请求返回原签到结果，不更新 check_in_at；已批准或待审批请假不能签到。
-4. 事务锁定场次和考勤记录或等价原子条件更新，防止与关闭、审批并发冲突。
+3. 已签到重复请求返回原签到结果，不更新 check_in_at；已登记请假者仍可在有效时段签到。
+4. 事务锁定场次和考勤记录或等价原子条件更新，防止与场次结案并发冲突。
 
 #### 错误响应（额外）
 
@@ -1759,63 +1691,28 @@ Path: session_id；无请求体。
 | 409  | `SESSION_NOT_STARTED`         | 考勤尚未开始       |
 | 409  | `SESSION_CLOSED`              | 考勤已截止或提前结束   |
 | 409  | `SESSION_CANCELLED`           | 考勤已取消        |
-| 409  | `LEAVE_ALREADY_APPROVED`      | 请假已批准，不能签到   |
-| 409  | `LEAVE_PENDING`               | 请假等待审批，不能签到  |
 | 409  | `ATTENDANCE_ALREADY_RECORDED` | 当前考勤结果不允许该操作 |
 
-### POST /api/v1/attendance-sessions/{session_id}/leave
+### POST /api/v1/attendance-leaves
 
-本人请假
+登记本人按日请假。
 
-- Method: `POST`
-- URL: `/api/v1/attendance-sessions/{session_id}/leave`
 - Authorization: `AUTHENTICATED`
-- Success: HTTP 200
+- Success: HTTP 201（首次登记），HTTP 200（相同请求重试）。
 
-#### Request
+请求仅接受 `leave_date`（上海时区日期，YYYY-MM-DD）和 `reason`（1～512 字符）。用户 ID 取自 JWT。响应返回 `id`、`user_id`、`leave_date`、`reason` 和 `created_at`。
 
-Path: session_id。
+每人每天一条，请假覆盖本人应参加且登记时尚未结案的同日场次。相同日期和理由重试返回原记录，同日另填理由返回 HTTP 409 `LEAVE_ALREADY_REQUESTED`。保留已签到结果，未签到场次在结案时记为 `LEAVE`。
 
-```json
-{
-    "leave_reason": "个人事务"
-}
-```
+### GET /api/v1/users/{user_id}/attendance-leaves
 
-#### Response（data）
+查询按日请假登记。
 
-```json
-{
-    "id": "6001",
-    "user_id": "1001",
-    "session_id": "5001",
-    "status": "PENDING",
-    "check_in_at": null,
-    "leave_status": "PENDING",
-    "leave_reason": "个人事务",
-    "leave_requested_at": "2026-12-03T18:30:00+08:00",
-    "reviewed_by": null,
-    "reviewed_at": null,
-    "review_comment": null
-}
-```
+- Authorization: `SELF_OR_ADMIN`
+- Success: HTTP 200。
+- Query: `start_date`、`end_date`、`page`、`page_size`（可选，沿用公共规则）。
 
-#### 业务规则
-
-1. 截止前可申请（包括尚未开始）；理由 1–512 字符。
-2. 仅 PENDING 考勤允许申请；首版每场最多一份申请，重复同内容返回原结果，不同内容冲突。
-3. 审批前不改变考勤结果；截止后待审批者可暂记 ABSENT，审批通过可改为 LEAVE。
-
-#### 错误响应（额外）
-
-| HTTP | Code                          | Description  |
-| ---- | ----------------------------- | ------------ |
-| 404  | `SESSION_NOT_FOUND`           | 考勤场次不存在      |
-| 403  | `NOT_PARTICIPANT`             | 用户不是该考勤场次参与者 |
-| 409  | `SESSION_CLOSED`              | 考勤已截止或提前结束   |
-| 409  | `SESSION_CANCELLED`           | 考勤已取消        |
-| 409  | `ATTENDANCE_ALREADY_RECORDED` | 当前考勤结果不允许该操作 |
-| 409  | `LEAVE_ALREADY_REQUESTED`     | 已经提交请假申请     |
+返回登记记录分页，字段同登记响应，按请假日期降序，同日按 ID 排序。理由仅本人和授权管理员可查。
 
 ### GET /api/v1/attendance-sessions/{session_id}/records
 
@@ -1828,7 +1725,7 @@ Path: session_id。
 
 #### Request
 
-Path: session_id；Query: status、leave_status、page、page_size（可选）。
+Path: session_id；Query: status、page、page_size（可选）。
 
 #### Response（data）
 
@@ -1840,13 +1737,7 @@ Path: session_id；Query: status、leave_status、page、page_size（可选）�
             "user_id": "1001",
             "session_id": "5001",
             "status": "PRESENT",
-            "check_in_at": "2026-12-03T19:05:00+08:00",
-            "leave_status": "NONE",
-            "leave_reason": null,
-            "leave_requested_at": null,
-            "reviewed_by": null,
-            "reviewed_at": null,
-            "review_comment": null
+            "check_in_at": "2026-12-03T19:05:00+08:00"
         }
     ],
     "page": 1,
@@ -1858,7 +1749,7 @@ Path: session_id；Query: status、leave_status、page、page_size（可选）�
 
 #### 业务规则
 
-1. 返回已固定参与人员的全部记录，可过滤未签到及待审批；敏感请假理由仅授权管理员查看。
+1. 返回已固定参与人员的全部记录，可按考勤状态筛选；请假理由通过登记查询接口按权限获取。
 
 #### 错误响应（额外）
 
@@ -1866,109 +1757,6 @@ Path: session_id；Query: status、leave_status、page、page_size（可选）�
 | ---- | ------------------- | ----------- |
 | 404  | `SESSION_NOT_FOUND` | 考勤场次不存在     |
 | 400  | `INVALID_STATUS`    | 状态枚举非法      |
-
-### GET /api/v1/attendance-records/leaves
-
-请假审批队列
-
-- Method: `GET`
-- URL: `/api/v1/attendance-records/leaves`
-- Authorization: `ADMIN`
-- Success: HTTP 200
-
-#### Request
-
-Query: leave_status（默认 PENDING）、session_id、page、page_size（可选）。
-
-#### Response（data）
-
-```json
-{
-    "items": [
-        {
-            "id": "6001",
-            "user_id": "1001",
-            "session_id": "5001",
-            "status": "PENDING",
-            "check_in_at": null,
-            "leave_status": "PENDING",
-            "leave_reason": "个人事务",
-            "leave_requested_at": null,
-            "reviewed_by": null,
-            "reviewed_at": null,
-            "review_comment": null
-        }
-    ],
-    "page": 1,
-    "page_size": 20,
-    "total": 1,
-    "total_pages": 1
-}
-```
-
-#### 业务规则
-
-1. 按申请时间升序，排除已取消场次，支持查看历史审批。
-
-#### 错误响应（额外）
-
-| HTTP | Code                | Description |
-| ---- | ------------------- | ----------- |
-| 400  | `INVALID_STATUS`    | 状态枚举非法      |
-| 404  | `SESSION_NOT_FOUND` | 考勤场次不存在     |
-
-### POST /api/v1/attendance-records/{record_id}/review
-
-审批请假
-
-- Method: `POST`
-- URL: `/api/v1/attendance-records/{record_id}/review`
-- Authorization: `ADMIN`
-- Success: HTTP 200
-
-#### Request
-
-Path: record_id。
-
-```json
-{
-    "decision": "APPROVED",
-    "review_comment": "同意"
-}
-```
-
-#### Response（data）
-
-```json
-{
-    "id": "6001",
-    "user_id": "1001",
-    "session_id": "5001",
-    "status": "LEAVE",
-    "check_in_at": null,
-    "leave_status": "APPROVED",
-    "leave_reason": "个人事务",
-    "leave_requested_at": null,
-    "reviewed_by": "1002",
-    "reviewed_at": "2026-12-03T19:00:00+08:00",
-    "review_comment": "同意"
-}
-```
-
-#### 业务规则
-
-1. decision 为 APPROVED 或 REJECTED，comment 可空、最长 512。只审批 PENDING 申请，取消场次不可审批。
-2. 批准将考勤改为 LEAVE；驳回根据是否已截止设置 PENDING 或 ABSENT。
-3. 同事务写审批状态、人员、时间、意见与考勤结果；重复审批相同决定返回现有结果，不同决定冲突。
-
-#### 错误响应（额外）
-
-| HTTP | Code                       | Description  |
-| ---- | -------------------------- | ------------ |
-| 404  | `RECORD_NOT_FOUND`         | 考勤记录不存在      |
-| 409  | `LEAVE_NOT_PENDING`        | 请假申请不处于待审批状态 |
-| 409  | `SESSION_CANCELLED`        | 考勤已取消        |
-| 409  | `INVALID_STATE_TRANSITION` | 不允许该状态转换     |
 
 ### POST /api/v1/attendance-sessions/{session_id}/close
 
@@ -2000,7 +1788,7 @@ Path: session_id；无请求体。
 
 #### 业务规则
 
-1. 只允许已开始且未取消场次结束；锁定场次，批量将 PENDING 改为 ABSENT（含待审批请假）；已签到及已批准请假保持不变。
+1. 允许已开始且未取消的场次提前结束，定时任务在截止时用同一规则结案。锁定场次并写入 `closed_at`。结案时间取提前关闭时间与签到截止时间中的较早者。保留已签到结果；未签到的参与者若在结案前已有同日登记则记 `LEAVE`，否则记 `ABSENT`。
 2. 允许截止后补做结束操作；重复关闭幂等。
 
 #### 错误响应（额外）
@@ -2042,7 +1830,7 @@ Path: session_id；无请求体。
 #### 业务规则
 
 1. 仅尚未开始或进行中且未截止的场次可取消；重复取消幂等。
-2. 保留已有签到和申请记录，不再允许签到、审批；不进入出勤统计。
+2. 保留已有签到和请假登记；取消场次不允许签到，也不进入出勤统计。
 
 #### 错误响应（额外）
 
@@ -2068,7 +1856,8 @@ Path: record_id。
 ```json
 {
     "status": "PRESENT",
-    "check_in_at": "2026-12-03T19:05:00+08:00"
+    "check_in_at": "2026-12-03T19:05:00+08:00",
+    "reason": "补录现场签到"
 }
 ```
 
@@ -2080,21 +1869,15 @@ Path: record_id。
     "user_id": "1001",
     "session_id": "5001",
     "status": "PRESENT",
-    "check_in_at": "2026-12-03T19:05:00+08:00",
-    "leave_status": "NONE",
-    "leave_reason": null,
-    "leave_requested_at": null,
-    "reviewed_by": null,
-    "reviewed_at": null,
-    "review_comment": null
+    "check_in_at": "2026-12-03T19:05:00+08:00"
 }
 ```
 
 #### 业务规则
 
-1. status 仅 PRESENT/LATE/ABSENT；LEAVE 走审批。已批准或待审批请假不能直接覆盖。
-2. 正常或迟到必须提供实际签到时间且符合场次时间规则；ABSENT 时 check_in_at=null。
-3. 取消场次不可修正；未结束场次不手工标记 ABSENT；管理员操作记录安全日志（不含请假理由）。
+1. 可修正为 PRESENT、LATE、ABSENT 或 LEAVE；修正考勤结果时保留按日请假登记。仅已结案场次可修正为 ABSENT 或 LEAVE。
+2. 正常或迟到必须提供实际签到时间且符合场次时间规则；ABSENT 或 LEAVE 时 check_in_at=null。
+3. 取消场次不可修正。`reason` 必填，1～512 字符。记录修正操作人、时间与原因，避免将请假理由写入操作日志。
 
 #### 错误响应（额外）
 
@@ -2129,12 +1912,6 @@ Path: user_id；Query: start_date、end_date、status、page、page_size（可�
             "session_id": "5001",
             "status": "PRESENT",
             "check_in_at": "2026-12-03T19:05:00+08:00",
-            "leave_status": "NONE",
-            "leave_reason": null,
-            "leave_requested_at": null,
-            "reviewed_by": null,
-            "reviewed_at": null,
-            "review_comment": null,
             "session_title": "晚间训练",
             "session_start_at": "2026-12-03T19:00:00+08:00",
             "session_status": "ACTIVE"
@@ -2150,7 +1927,7 @@ Path: user_id；Query: start_date、end_date、status、page、page_size（可�
 #### 业务规则
 
 1. 通过 session.start_at 筛选统计区间；保留取消场次但标记，不纳入统计。
-2. 本人和授权管理者可查看自己的或目标用户请假信息。
+2. 请假理由通过按日登记接口查询。
 
 #### 错误响应（额外）
 
@@ -2222,8 +1999,10 @@ Path: user_id；Query: start_date、end_date（可选，遵循全局日期规则
         "late_count": 1,
         "absent_count": 1,
         "leave_count": 1,
-        "pending_count": 0,
-        "attendance_rate": 0.714286
+        "attendance_rate": 0.714286,
+        "on_time_rate": 0.571429,
+        "leave_rate": 0.142857,
+        "absence_rate": 0.142857
     }
 }
 ```
@@ -2231,7 +2010,7 @@ Path: user_id；Query: start_date、end_date（可选，遵循全局日期规则
 #### 业务规则
 
 1. 复用 `GET /api/v1/statistics/{user_id}` 的统计及完整性口径，附加比赛数量与考勤统计。前端切换日、周、月只需变更日期区间。
-2. 考勤按已结束且未取消场次计算，出勤率=(PRESENT+LATE)/应到次数，批准请假仍计入分母（暂定）；分母为零返回 null。待审批需额外标记，后续审批可修正历史。
+2. 考勤按已结束且未取消场次计算，出勤率=(PRESENT+LATE)/应到次数，请假计入应到次数。准时率、请假率、缺勤率分别由正常、请假、缺勤次数除以应到次数。分母为零时，各比率均返回 null。
 3. `contest_count` 仅统计 `user.rating` 中的 Rated 记录，按比赛开始时间归属。Rating 历史或相关时间未确认时，返回 `contest_count=null` 与 `contest_data_complete=false`。此覆盖单独于提交统计的 `data_complete`。
 4. 返回结构固定，不直接请求外部 OJ。
 
@@ -2269,8 +2048,10 @@ Query: start_date、end_date（可选）。
         "late_count": 1,
         "absent_count": 1,
         "leave_count": 1,
-        "pending_count": 0,
-        "attendance_rate": 0.714286
+        "attendance_rate": 0.714286,
+        "on_time_rate": 0.571429,
+        "leave_rate": 0.142857,
+        "absence_rate": 0.142857
     },
     "platforms": [
         {
@@ -2379,8 +2160,8 @@ Path: user_id；Query: platform（必填）、start_date、end_date（可选）�
 
 #### 业务规则
 
-1. 按首次 AC 题目统计标签、难度；多标签允许重复归类，不代表实际能力评分。
-2. P1 画像使用 Codeforces 原始题目 `tags` 和 `problem.rating`。只纳入全历史首次通过落入区间的题目，未知难度归 `unknown`。数据不足时 `data_complete=false`。
+1. 按区间通过题目统计标签、难度；多标签允许重复归类，不代表实际能力评分。
+2. P1 画像使用 Codeforces 原始题目 `tags` 和 `problem.rating`。纳入区间内已通过并按题目标识去重的题目，未知难度归 `unknown`。数据不足时 `data_complete=false`。
 
 #### 错误响应（额外）
 
@@ -2455,8 +2236,10 @@ Path: user_id；Query: start_date、end_date（必填）。
             "late_count": 1,
             "absent_count": 1,
             "leave_count": 1,
-            "pending_count": 0,
-            "attendance_rate": 0.714286
+            "attendance_rate": 0.714286,
+            "on_time_rate": 0.571429,
+            "leave_rate": 0.142857,
+            "absence_rate": 0.142857
         }
     },
     "summary": "本周期记录显示训练量有所增长。"
@@ -2507,13 +2290,9 @@ Path: user_id；Query: start_date、end_date（必填）。
 | 404  | `USER_NOT_FOUND`              | 用户不存在                   |
 | 409  | `ACCOUNT_UNBOUND`             | 账号已解绑，不能执行写入或同步         |
 | 409  | `ATTENDANCE_ALREADY_RECORDED` | 当前考勤结果不允许该操作            |
-| 409  | `AUTO_STATISTIC_PROTECTED`    | 不能覆盖自动采集的统计记录           |
 | 409  | `EMAIL_ALREADY_EXISTS`        | 邮箱重复                    |
 | 409  | `INVALID_STATE_TRANSITION`    | 不允许该状态转换                |
-| 409  | `LEAVE_ALREADY_APPROVED`      | 请假已批准，不能签到              |
-| 409  | `LEAVE_ALREADY_REQUESTED`     | 已经提交请假申请                |
-| 409  | `LEAVE_NOT_PENDING`           | 请假申请不处于待审批状态            |
-| 409  | `LEAVE_PENDING`               | 请假等待审批，不能签到             |
+| 409  | `LEAVE_ALREADY_REQUESTED`     | 已有同日请假登记且理由不同                |
 | 409  | `OJ_ACCOUNT_ALREADY_BOUND`    | 该外部账号已被其他成员绑定           |
 | 409  | `PLATFORM_ALREADY_BOUND`      | 用户已绑定该平台的其他账号           |
 | 409  | `PROTECTED_SUPER_ADMIN`       | 不允许修改唯一超级管理员的角色或停用其账号   |
@@ -2532,31 +2311,19 @@ Path: user_id；Query: start_date、end_date（必填）。
 | 503  | `SERVICE_UNAVAILABLE`         | 服务或任务队列暂不可用             |
 | 504  | `OJ_API_TIMEOUT`              | Codeforces 请求超时         |
 
-## 11. 数据库设计待确认项
+## 11. 数据库设计及待确认项
 
-下表供后续数据库设计确认。字段类型、存储位置和索引方案由数据库设计决定。
+已确认的字段与约束见 [数据库设计](database.md)。认证使用 `user.token_ver`，数据库约束限制唯一 `SUPER_ADMIN`。考勤按日请假保存在 `attendance_leave`，由场次结案时匹配。有效绑定约束、解绑时间、覆盖区间和 Rating 结算时间均以数据库设计为准。
 
-| 对象                                     | 建议增量或确认事项                                                                                                               |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| user                                   | tokenver INT DEFAULT 0；must_change_password BOOLEAN DEFAULT FALSE；角色增加 SUPER_ADMIN；用户名唯一、非空邮箱唯一                         |
-| oj_account                             | 确认 `identifier`、规范 Handle、解绑和同步状态的存储方案。`oj_user_id` 可空。确定是否缓存 `max_rating`、`rating_title` 和 `avatar_url`。               |
-| oj_account 唯一约束                        | 原 UNIQUE(user_id, platform) 与保留解绑历史冲突；建议仅 ACTIVE 绑定唯一（MySQL 可用生成列 + UNIQUE，非 ACTIVE 映射 NULL），并在事务中处理并发；同一外部账号历史归属不随重绑迁移 |
-| oj_statistic                           | 确认按账号与日期唯一、Rating 和累计字段可空、日期截点、`snapshot_type`、覆盖标记，以及实际写入时间与采集时间的保存方式。                                                 |
-| oj_submission                          | 确认组合 `problem_id` 的长度、可空性、历史键迁移及索引。确认账号内提交唯一键、重评更新、`contest_id` 与 `participant_type` 的保存方式。难度字符串或数值存储待定，API 对外保持字符串。    |
-| oj_contest_record / oj_contests        | 确认实际表名、账号与外部比赛 ID 唯一约束、Rating 结算时间与排名、共享比赛元数据的存储方式，以及 `contest_type`、开赛时间和 P1 成绩字段的可空性及得分精度。                            |
-| attendance_session                     | created_by BIGINT；id 或 session_id 以数据库文档为准；时间约束；若提前结束需要真实关闭时间，建议 closed_at（可空）                                          |
-| attendance_record / attendance_records | 统一实际表名；请假审批字段、理由、时间、审批人、意见；UNIQUE(session_id,user_id)                                                                   |
-| 同步状态及完整性                               | 确认任务互斥、断点、最近成功的数值提交边界、`history_complete`、提交和 Rating 各自的覆盖范围、失败码以及一致发布所需的持久化或推导方案。                                       |
-
-原有待确认项包括管理员是否参加默认考勤、请假是否剔除出勤率分母、是否允许重新请假。还需确认账号改名或重绑的历史归属与落库方式、P1 手动快照替换规则、默认统计区间和历史回填窗口的配置方式。
+后续需确认共享比赛元数据的存储方式、P1 榜单字段的精度和同步失败重试的具体配置。
 
 ## 12. 实施与验收顺序
 
 1. Auth 与 User：认证、角色层级、旧 JWT 失效、临时密码限制。
-2. Attendance：场次、预创建记录、签到、请假、审批、截止任务、并发幂等。
-3. OJ Account：验证 Codeforces 绑定、全量续跑、增量接续、全局限流和异步失败状态。
-4. Statistic / Submission：验证组合题目 ID、首次 AC、重评修正、日期边界、90 日回填及缺失基线。
+2. Attendance：场次、预创建记录、签到、按日请假、截止任务、并发幂等。
+3. OJ Account：验证 Codeforces 有效绑定唯一性、解绑和重绑的归属、全局限流和异步失败状态。
+4. Statistic / Submission：验证组合题目 ID、区间内过题去重、重评修正、日期边界、30 日回填及覆盖不足。
 5. Contest / Analytics / Report：验证 Rated 记录覆盖、可空比赛元数据、Rating 历史、日周月统计、本地成员排名及报告复用。
-6. P1 扩展包括公开官方榜单的同场队内对比、算法训练画像、可选账号预览和手动日快照。
+6. P1 扩展包括公开官方榜单的同场队内对比、算法训练画像和可选账号预览。
 
 全局验收：所有接口权限测试、无效 JWT、路径越权、重复请求、并发状态更新、时间边界、数据缺失、外部 API 超时、数据库约束异常映射；实际 OpenAPI 描述必须与确认后的本文一致。
