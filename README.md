@@ -10,7 +10,13 @@ ATMS（ACM Team Management System）是面向 ACM 集训队的 Java 课程设计
 cp .env.example .env
 ```
 
-编辑 `.env`，分别为 `MYSQL_ROOT_PASSWORD` 和 `MYSQL_PASSWORD` 设置随机密码，并填写初始超级管理员的用户名、密码和入学年份。字段名称与取值要求见 [环境配置](AGENTS.md#111-本地-env-配置)。
+编辑 `.env`，分别为 `MYSQL_ROOT_PASSWORD` 和 `MYSQL_PASSWORD` 设置随机密码，并填写初始超级管理员的用户名、密码和入学年份。还必须设置 `ATMS_JWT_SECRET_BASE64`：它是至少 32 字节随机数据的 Base64 编码，与 `.env.example` 中的要求一致。可在本地运行以下命令生成，再将结果填入 `.env` 的对应字段；不要提交真实密钥。
+
+```bash
+openssl rand -base64 32
+```
+
+其他字段名称与取值要求见 [环境配置](AGENTS.md#111-本地-env-配置)。完成配置后，先校验再启动：
 
 ```bash
 docker compose config -q
