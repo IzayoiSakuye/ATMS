@@ -1,6 +1,17 @@
 spring:
   application:
     name: atms
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-trailing-tokens: true
+      accept-float-as-int: false
+    read:
+      strict-duplicate-detection: true
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
   datasource:
     hikari:
       connection-init-sql: "SET time_zone = '+00:00'"
@@ -14,3 +25,10 @@ management:
     health:
       show-details: never
       show-components: never
+
+atms:
+  auth:
+    jwt-secret-base64: ${ATMS_JWT_SECRET_BASE64}
+    jwt-issuer: ${ATMS_JWT_ISSUER:atms}
+    jwt-audience: ${ATMS_JWT_AUDIENCE:atms-api}
+    jwt-ttl-seconds: ${ATMS_JWT_TTL_SECONDS:900}
