@@ -8,7 +8,7 @@
 
 ### 1.2 Authorization
 
-`Authorization: Bearer <token>`。JWT 校验签名、算法白名单、exp、issuer、audience；从 sub 获取用户 ID，从 ver 校验用户表 token_ver（实际字段名以数据库文档为准）。每次鉴权查询当前账号状态、角色和 token_ver；JWT 不持久化。首版仅 Access Token，过期重新登录。登录接口公开，其他接口默认需要认证。
+`Authorization: Bearer <token>`。JWT 校验签名、算法白名单、exp、issuer、audience；从 sub 获取用户 ID，从 ver 校验用户表 token_ver（实际字段名以数据库文档为准）。每次鉴权查询当前账号状态、角色和 token_ver；JWT 不持久化。首版仅 Access Token，过期重新登录。登录和队员自助注册接口公开，现有 Compose 健康端点 `/actuator/health` 保持可用；其他接口默认需要认证。
 
 | 权限            | 说明                          |
 | ------------- | --------------------------- |
@@ -18,7 +18,7 @@
 | ADMIN         | ADMIN 或 SUPER_ADMIN         |
 | SUPER_ADMIN   | 唯一超级管理员                     |
 
-仅 SUPER_ADMIN 管理普通管理员角色；ADMIN 不得修改其他管理员或超级管理员的账号、密码、状态或绑定，SUPER_ADMIN 可管理 ADMIN/MEMBER。唯一超级管理员通过安全初始化创建，不可停用、退队或降级，不在代码或迁移脚本硬编码密码。所有本人操作取 JWT 身份；路径指定目标时必须验证资源归属。临时密码强制修改期间仅允许登录、auth/me、修改密码、退出。
+仅 SUPER_ADMIN 管理普通管理员角色；ADMIN 不得修改其他管理员或超级管理员的账号、密码、状态或绑定，SUPER_ADMIN 可管理 ADMIN/MEMBER。唯一超级管理员通过安全初始化创建，不可停用、退队或降级，不在代码或迁移脚本硬编码密码。所有本人操作取 JWT 身份；路径指定目标时必须验证资源归属。临时密码登录后，该账号的 Token 仅允许读取本人身份（auth/me）、修改本人密码和退出；访问其他受保护接口返回 HTTP 403 `PASSWORD_CHANGE_REQUIRED`。
 
 ### 1.3 Response 格式
 
@@ -103,13 +103,81 @@
 
 ### 1.7 公共错误与接口描述
 
-所有接口默认适用 INVALID_REQUEST、RATE_LIMITED、INTERNAL_ERROR、SERVICE_UNAVAILABLE；认证接口另适用 UNAUTHORIZED、TOKEN_EXPIRED、TOKEN_REVOKED、ACCOUNT_INACTIVE、PASSWORD_CHANGE_REQUIRED（允许临时密码的接口除外）、FORBIDDEN。各接口下只列额外业务错误，完整映射见末尾。Req 中的字段若未注明可选则为必填。响应示例中的数组仅展示结构，不代表实际数据。
+所有接口默认适用 INVALID_REQUEST、RATE_LIMITED、INTERNAL_ERROR、SERVICE_UNAVAILABLE；受保护接口另适用 UNAUTHORIZED、TOKEN_EXPIRED、TOKEN_REVOKED、ACCOUNT_INACTIVE、PASSWORD_CHANGE_REQUIRED（允许临时密码的接口除外）、FORBIDDEN。各接口下只列额外业务错误，完整映射见末尾。Req 中的字段若未注明可选则为必填。响应示例中的数组仅展示结构，不代表实际数据。
+
+登录和注册均执行公共限流，触发时返回 HTTP 429 `RATE_LIMITED`（公共错误信封，data=null），可提供 `Retry-After`。限流窗口、阈值及计数维度尚未确认，实施时需由负责人确认配置；本文不指定数值。
 
 ### 1.8 数据一致性
 
-创建、更新必须由 Service 控制事务；唯一冲突转为 409。外部 HTTP 请求不放入长数据库事务。OJ 同步幂等，定时任务和手动入口共享 Service，不经内部 HTTP 自调用。禁止直接将数据库 Entity 作为响应。所有写接口检查账号及资源权限。
+创建、更新必须由 Service 控制事务；唯一冲突转为 409。外部 HTTP 请求不放入长数据库事务。OJ 同步幂等，定时任务和手动入口共享 Service，不经内部 HTTP 自调用。禁止直接将数据库 Entity 作为响应。所有受保护的写接口检查账号及资源权限；公开注册仅创建固定角色和状态的队员。
 
 ## 2. Auth 认证模块
+
+### POST /api/v1/auth/register
+
+队员自助注册
+
+- Method: `POST`
+- URL: `/api/v1/auth/register`
+- Authorization: `PUBLIC`，无需 Bearer Token
+- Success: HTTP 201
+
+#### Request
+
+```json
+{
+    "username": "member01",
+    "nickname": "Member A",
+    "grade": 2025,
+    "password": "example-password",
+    "email": "member@example.com"
+}
+```
+
+| 字段 | 必填 | 类型与约束 |
+| --- | --- | --- |
+| username | 是 | string，1–64 字符，遵循第 1.5 节公共规则，唯一 |
+| nickname | 是 | string，1–64 字符 |
+| grade | 是 | JSON 整数，入学年份，如 2025 |
+| password | 是 | string，遵循第 1.5 节新密码规则；BCrypt UTF-8 长度不得超过 72 字节，不截断 |
+| email | 否 | string 或 null；省略、null 或空字符串表示未填写，统一保存并返回 null；非空时格式合法、最多 255 字符且唯一 |
+
+#### Response（data）
+
+```json
+{
+    "id": "1001",
+    "username": "member01",
+    "nickname": "Member A",
+    "email": "member@example.com",
+    "grade": 2025,
+    "team_id": null,
+    "role": "MEMBER",
+    "status": "ACTIVE",
+    "must_change_password": false,
+    "created_at": "2026-12-03T20:00:00+08:00",
+    "updated_at": "2026-12-03T20:00:00+08:00"
+}
+```
+
+#### 业务规则
+
+1. 仅接收上述请求字段；缺少必填字段、字段类型错误、非法资料、未知字段或越权字段均拒绝。客户端即使传入默认值，也不得指定 role、status、must_change_password、token_ver、id、team_id 等服务端字段，返回 HTTP 400 `INVALID_REQUEST`。
+2. 服务端生成 id，固定 role=MEMBER、status=ACTIVE、must_change_password=false，team_id=null。密码使用 BCrypt 哈希保存，不返回密码、哈希或内部 Token 版本。
+3. 用户名及非空邮箱使用现有唯一约束；重复请求或并发注册不得创建重复账号。冲突分别映射为 `USERNAME_ALREADY_EXISTS`、`EMAIL_ALREADY_EXISTS`。
+4. 成功响应遵循公共 JSON 信封，data 与 `GET /api/v1/auth/me` 的资料结构一致。注册不签发 Token；前端提示注册成功，使用 `POST /api/v1/auth/login` 取得 Token 后读取本人身份。本人选择的密码不触发临时密码强制修改。
+5. 注册与登录均适用第 1.7 节公共限流。此入口不创建管理员；管理员开户仍使用第 3 节 `POST /api/v1/users`。
+
+#### 错误响应（额外）
+
+| HTTP | Code | Description |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | 必填字段缺失、资料格式或类型非法、未知字段或客户端指定服务端字段 |
+| 400 | `INVALID_PASSWORD` | 密码不符合公共新密码规则 |
+| 409 | `USERNAME_ALREADY_EXISTS` | 登录用户名重复 |
+| 409 | `EMAIL_ALREADY_EXISTS` | 非空邮箱重复 |
+
+限流使用公共错误 HTTP 429 `RATE_LIMITED`。
 
 ### POST /api/v1/auth/login
 
@@ -147,8 +215,8 @@
 #### 业务规则
 
 1. BCrypt 验证密码；签发 15 分钟 JWT（有效期可配置），不返回密码哈希。
-2. 失败时不区分用户名不存在和密码错误；限流。
-3. 前端根据角色与 must_change_password 决定跳转，不由 API 执行页面跳转。
+2. 失败时不区分用户名不存在和密码错误；适用第 1.7 节公共限流。
+3. 前端根据角色与 must_change_password 决定跳转，不由 API 执行页面跳转。注册账号正常登录；管理员开户、管理员重置或安全初始化产生的临时密码账号必须先调用 PATCH /api/v1/auth/password 完成首次改密。
 
 #### 错误响应（额外）
 
@@ -225,7 +293,7 @@ null
 
 #### 业务规则
 
-1. 验证原密码、新密码规则与不相同。
+1. 所有角色均通过 JWT sub 确定本人，不接收目标 user_id；验证 old_password、新密码规则与不相同。首次改密时 old_password 填写当前临时密码；忘记密码应联系管理员，不通过此接口跳过原密码校验。
 2. 同一事务更新 password_hash、token_ver + 1、must_change_password=false；并发改密使用条件更新或行锁。
 3. 成功后所有旧 JWT 失效，客户端清理令牌并重新登录。
 
@@ -263,9 +331,9 @@ null
 
 #### 业务规则
 
-1. 检查目标角色和权限；不用于修改本人密码。
-2. 更新密码哈希、token_ver、must_change_password=true，旧 JWT 失效。
-3. 临时密码通过可信渠道通知本人，不通过日志返回。
+1. 用于忘记密码后的管理员协助重置。ADMIN 仅可为其他 MEMBER 重置；SUPER_ADMIN 可为其他 ADMIN/MEMBER 重置。本人改密统一使用 PATCH /api/v1/auth/password；本人目标、越权目标均返回 HTTP 403 `FORBIDDEN`。
+2. 校验 temp_password 符合公共新密码规则；同一事务更新目标密码哈希、token_ver + 1、must_change_password=true，使目标账号在所有设备上的旧 JWT 失效，不影响操作者及其他账号。
+3. 临时密码由管理员通过可信渠道通知本人，不写入日志，不在响应中返回。目标使用临时密码重新登录时 must_change_password=true，仅可读取本人身份、修改本人密码和退出。成功改密后旧 Token 再次失效，使用新密码重新登录恢复正常权限。
 
 #### 错误响应（额外）
 
@@ -273,7 +341,7 @@ null
 | ---- | ----------------------- | --------------------- |
 | 404  | `USER_NOT_FOUND`        | 用户不存在                 |
 | 400  | `INVALID_PASSWORD`      | 新密码不符合密码规则            |
-| 409  | `PROTECTED_SUPER_ADMIN` | 不允许修改唯一超级管理员的角色或停用其账号 |
+| 403  | `FORBIDDEN`             | 不允许重置本人或目标超出角色授权范围 |
 
 ### POST /api/v1/auth/logout
 
@@ -285,7 +353,29 @@ null
 
 服务端验证 Token，从 `sub` 取得本人 ID，按 `ver` 有条件地递增该账号的 `token_ver`。此前为该账号签发的 Token 即失效，包含其他设备的 Token。以已失效 Token 重试时返回 HTTP 401 `TOKEN_REVOKED`；不得再次递增版本。
 
+### Auth 验收场景
+
+以下为接口契约验收要求，实际实现与执行结果由统一 Auth PR 验收确认。
+
+| 场景 | 预期结果 |
+| --- | --- |
+| 无 Token 注册合法队员 | HTTP 201、公共信封；data 与 /auth/me 同形，固定 MEMBER/ACTIVE/must_change_password=false，不返回 Token；随后可登录 |
+| email 省略、null 或空字符串 | 均可注册，响应 email=null，不因其他账号也未填邮箱而冲突 |
+| 重复用户名或重复非空邮箱（含并发） | HTTP 409，分别为 USERNAME_ALREADY_EXISTS 或 EMAIL_ALREADY_EXISTS，不产生重复账号 |
+| 提交 role（含 MEMBER）、status、must_change_password 或其他服务端字段 | HTTP 400 INVALID_REQUEST，不创建账号 |
+| 缺少必填字段、非法类型/格式、密码超过 BCrypt 字节上限 | HTTP 400；密码规则错误为 INVALID_PASSWORD，其他非法输入为 INVALID_REQUEST |
+| 登录或注册触发公共限流 | HTTP 429 RATE_LIMITED，公共错误信封 |
+| 本人输入错误原密码，或尝试直接修改他人密码 | 错误原密码为 HTTP 400 OLD_PASSWORD_INCORRECT；本人接口不接受目标 user_id |
+| ADMIN 重置 MEMBER、SUPER_ADMIN 重置 ADMIN/MEMBER | 重置成功；目标全部旧 Token 为 HTTP 401 TOKEN_REVOKED；管理员及其他账号的 Token 不受影响 |
+| MEMBER 调用重置、ADMIN 重置其他管理员或超级管理员、管理员重置本人 | HTTP 403 FORBIDDEN |
+| 管理员重置后以临时密码登录 | must_change_password=true；/auth/me、本人改密、退出可用，其他受保护接口为 HTTP 403 PASSWORD_CHANGE_REQUIRED |
+| 临时密码完成首次改密 | must_change_password=false；原临时密码不能登录，全部旧 Token 为 HTTP 401 TOKEN_REVOKED，使用新密码重新登录后恢复权限 |
+| 退出后使用本账号另一设备的旧 Token，再重复退出 | 均为 HTTP 401 TOKEN_REVOKED；重复退出不再递增版本，其他账号不受影响 |
+| 匿名访问 Compose 健康端点 | 保持原有健康检查可用 |
+
 ## 3. User 模块
+
+本节 `POST /api/v1/users` 是授权管理员开户入口，保留角色层级和初始必须改密约定；第 2 节公开注册仅创建队员，两者不能混用。
 
 ### GET /api/v1/users
 
@@ -2319,7 +2409,7 @@ Path: user_id；Query: start_date、end_date（必填）。
 
 ## 12. 实施与验收顺序
 
-1. Auth 与 User：认证、角色层级、旧 JWT 失效、临时密码限制。
+1. Auth 与 User：公开队员注册及登录衔接、重复注册和越权字段拒绝、管理员开户与重置权限、本人改密、角色层级、退出及两条密码路径的旧 JWT 失效、临时密码限制；具体场景见第 2 节。
 2. Attendance：场次、预创建记录、签到、按日请假、截止任务、并发幂等。
 3. OJ Account：验证 Codeforces 有效绑定唯一性、解绑和重绑的归属、全局限流和异步失败状态。
 4. Statistic / Submission：验证组合题目 ID、区间内过题去重、重评修正、日期边界、30 日回填及覆盖不足。
