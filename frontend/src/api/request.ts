@@ -17,7 +17,12 @@ function isApiEnvelope(value: unknown): value is { code: string; message: string
     'message' in value && typeof value.message === 'string' && 'data' in value
 }
 
-/** 请求相对于 apiBaseUrl 的 JSON 接口，受保护操作显式传入会话令牌。 */
+/**
+ * 请求相对于 apiBaseUrl 的 JSON 接口，受保护操作显式传入会话令牌。
+ * @param options Fetch 请求选项。JSON 请求体由调用方序列化。
+ * @param accessToken 当前会话的原始访问令牌。请求封装负责添加 Bearer 前缀。
+ * @returns 成功响应信封中的 data（可为 null），HTTP 204 时为 undefined。
+ */
 export async function request<T>(
   path: `/${string}`,
   options: RequestInit = {},

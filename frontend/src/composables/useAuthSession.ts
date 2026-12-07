@@ -98,7 +98,10 @@ export function useAuthSession() {
     })
   }
 
-  /** 注册成功后回到登录，保留账号名供登录使用。 */
+  /**
+   * 注册成功后回到登录，保留账号名供登录使用。
+   * @returns 注册成功时为 true，请求失败或已有操作进行中时为 false。
+   */
   async function signUp(input: auth.Registration): Promise<boolean> {
     let registered = false
     await run(/** 显示注册结果，交由首页切换视图。 */ async () => {
@@ -110,7 +113,10 @@ export function useAuthSession() {
     return registered
   }
 
-  /** 保存新密码后清理旧令牌，要求重新登录。 */
+  /**
+   * 保存新密码后清理旧令牌，要求重新登录。
+   * @param data 本人原密码和新密码，首次改密时原密码为当前临时密码。
+   */
   async function updatePassword(data: auth.PasswordChange) {
     await run(/** 成功时使本地会话跟随服务端令牌失效。 */ async () => {
       const currentToken = token.value
@@ -121,7 +127,10 @@ export function useAuthSession() {
     })
   }
 
-  /** 重置目标账号的密码，当前管理员会话继续有效。 */
+  /**
+   * 重置目标账号的密码，当前管理员会话继续有效。
+   * @param data 目标用户的字符串 ID 和为该用户设置的临时密码。
+   */
   async function resetUserPassword(data: auth.PasswordReset) {
     await run(/** 只对当前会话展示服务端确认的结果。 */ async () => {
       const currentToken = token.value

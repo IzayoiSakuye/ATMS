@@ -84,12 +84,19 @@ export function authErrorMessage(error: unknown): string {
   return '操作失败，请稍后重试。'
 }
 
-/** 校验 BCrypt 输入上限，密码原样提交。 */
+/**
+ * 校验 BCrypt 输入上限，密码原样提交。
+ * @returns 含非空白字符且原始输入的 UTF-8 编码不超过 72 字节时为 true。
+ */
 export function isPasswordInputValid(password: string): boolean {
   return password.trim().length > 0 && new TextEncoder().encode(password).length <= 72
 }
 
-/** 创建队员账号，请求体只包含公开注册字段。 */
+/**
+ * 创建队员账号，请求体只包含公开注册字段。
+ * @param registration 队员注册资料，邮箱可省略。
+ * @returns 新建队员的身份资料，注册成功后仍需登录获取令牌。
+ */
 export async function register({ username, password, nickname, grade, email }: Registration): Promise<Identity> {
   const data = await request<Identity>('/auth/register', {
     method: 'POST',
@@ -99,7 +106,10 @@ export async function register({ username, password, nickname, grade, email }: R
   return data
 }
 
-/** 登录并取得访问令牌及会话期限。 */
+/**
+ * 登录并取得访问令牌及会话期限。
+ * @returns 登录响应，包含访问令牌、过期时间和首次改密标志。
+ */
 export async function login(credentials: Credentials): Promise<LoginData> {
   const data = await request<LoginData>('/auth/login', {
     method: 'POST',
@@ -111,19 +121,30 @@ export async function login(credentials: Credentials): Promise<LoginData> {
   return data
 }
 
-/** 从服务端读取当前令牌所对应的身份。 */
+/**
+ * 从服务端读取当前令牌所对应的身份。
+ * @param token 当前登录会话的原始访问令牌，首次改密前也可使用。
+ */
 export async function getMe(token: string): Promise<Identity> {
   const data = await request<Identity>('/auth/me', {}, token)
   if (!data?.id) throw new ApiError('INVALID_RESPONSE', '身份响应缺少用户 ID')
   return data
 }
 
-/** 校验原密码并更新本人密码。 */
+/**
+ * 校验原密码并更新本人密码。
+ * @param token 当前登录会话的原始访问令牌，用于确认改密人身份。
+ * @param data 原密码与新密码。首次改密时，原密码为当前临时密码。
+ */
 export async function changePassword(token: string, data: PasswordChange): Promise<void> {
   await request<null>('/auth/password', { method: 'PATCH', body: JSON.stringify(data) }, token)
 }
 
-/** 请求为指定用户设置临时密码，由服务端核验目标权限。 */
+/**
+ * 请求为指定用户设置临时密码，由服务端核验目标权限。
+ * @param token 操作管理员的原始访问令牌。
+ * @param data 目标用户的字符串 ID 和管理员设置的临时密码。
+ */
 export async function resetPassword(token: string, data: PasswordReset): Promise<void> {
   await request<null>('/auth/reset-password', { method: 'POST', body: JSON.stringify(data) }, token)
 }
