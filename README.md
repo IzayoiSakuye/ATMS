@@ -25,6 +25,15 @@ curl --fail http://127.0.0.1:8080/actuator/health
 
 在仓库根目录的 Bash 或 Zsh 中运行以下命令。生成的静态文件在 `frontend/dist/`。
 
+若本机已有对应版本的 Node.js，可以直接执行以下命令：
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+否则可以通过 Docker 下载容器启动
+
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" \
   --mount "type=bind,source=$PWD/frontend,target=/app" --workdir /app \

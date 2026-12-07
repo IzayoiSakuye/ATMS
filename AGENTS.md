@@ -153,9 +153,9 @@ Windows 可使用 `mvnw.cmd test` / `mvnw.cmd verify`；无 Wrapper 时使用 `m
 | --- | --- |
 | `MYSQL_ROOT_PASSWORD` | MySQL root 密码。Compose 要求非空。 |
 | `MYSQL_PASSWORD` | MySQL 应用账号 `atms` 的密码，Java 数据源也使用此值。Compose 要求非空，使用与 root 不同的随机密码。 |
-| `ATMS_BOOTSTRAP_ADMIN_USERNAME` | 数据库缺少超级管理员时使用的用户名。填写 1–64 个 Unicode 码点，不能全为空白。 |
-| `ATMS_BOOTSTRAP_ADMIN_PASSWORD` | 初始超级管理员密码。至少 12 个 Unicode 码点，UTF-8 编码最多 72 字节，不能全为空白。 |
-| `ATMS_BOOTSTRAP_ADMIN_GRADE` | 超级管理员入学年份。填写首位非零的四位数字，例如 `2025`。 |
+| `ATMS_SUPER_ADMIN_USERNAME` | 数据库缺少超级管理员时使用的用户名。填写 1–64 个 Unicode 码点，不能全为空白。 |
+| `ATMS_SUPER_ADMIN_PASSWORD` | 初始超级管理员密码。至少 12 个 Unicode 码点，UTF-8 编码最多 72 字节，不能全为空白。 |
+| `ATMS_SUPER_ADMIN_GRADE` | 超级管理员入学年份。填写首位非零的四位数字，例如 `2025`。 |
 
 MySQL 用环境变量初始化空数据卷。已有数据卷时，更改 `.env` 的 MySQL 密码不会同步修改库内账号。已有超级管理员时，应用跳过引导，原账号及密码哈希会保留。
 
