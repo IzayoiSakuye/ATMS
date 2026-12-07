@@ -105,7 +105,7 @@
 
 所有接口默认适用 INVALID_REQUEST、RATE_LIMITED、INTERNAL_ERROR、SERVICE_UNAVAILABLE；受保护接口另适用 UNAUTHORIZED、TOKEN_EXPIRED、TOKEN_REVOKED、ACCOUNT_INACTIVE、PASSWORD_CHANGE_REQUIRED（允许临时密码的接口除外）、FORBIDDEN。各接口下只列额外业务错误，完整映射见末尾。Req 中的字段若未注明可选则为必填。响应示例中的数组仅展示结构，不代表实际数据。
 
-登录和注册均执行公共限流，触发时返回 HTTP 429 `RATE_LIMITED`（公共错误信封，data=null），可提供 `Retry-After`。限流窗口、阈值及计数维度尚未确认，实施时需由负责人确认配置；本文不指定数值。
+登录和注册均使用 60 秒固定窗口限流：每个服务实例按收到的客户端地址计数，两个入口独立计数，各有每窗口 100 次额度。同一窗口内，第 100 次请求仍进入正常业务处理，第 101 次及后续请求返回 HTTP 429 `RATE_LIMITED`（公共错误信封，data=null），可提供 `Retry-After`；新窗口恢复各入口的额度。
 
 ### 1.8 数据一致性
 
@@ -364,7 +364,10 @@ null
 | 重复用户名或重复非空邮箱（含并发） | HTTP 409，分别为 USERNAME_ALREADY_EXISTS 或 EMAIL_ALREADY_EXISTS，不产生重复账号 |
 | 提交 role（含 MEMBER）、status、must_change_password 或其他服务端字段 | HTTP 400 INVALID_REQUEST，不创建账号 |
 | 缺少必填字段、非法类型/格式、密码超过 BCrypt 字节上限 | HTTP 400；密码规则错误为 INVALID_PASSWORD，其他非法输入为 INVALID_REQUEST |
-| 登录或注册触发公共限流 | HTTP 429 RATE_LIMITED，公共错误信封 |
+| 同一实例、同一客户端地址在同一 60 秒固定窗口内，对登录或注册入口发送第 100 次请求 | 仍进入正常业务处理；响应由凭据、资料等业务校验决定，不因达到第 100 次而限流 |
+| 上述入口在同一窗口内收到第 101 次及后续请求 | HTTP 429 RATE_LIMITED，公共错误信封，data=null |
+| 同一实例、同一客户端地址的登录入口耗尽 100 次额度后，请求尚未使用的注册入口（反向也验证） | 另一入口仍有独立的 100 次额度，正常处理其第 100 次，第 101 次限流 |
+| 某入口已限流后进入新的 60 秒固定窗口 | 该入口额度恢复，新窗口第 1 次请求进入正常业务处理 |
 | 本人输入错误原密码，或尝试直接修改他人密码 | 错误原密码为 HTTP 400 OLD_PASSWORD_INCORRECT；本人接口不接受目标 user_id |
 | ADMIN 重置 MEMBER、SUPER_ADMIN 重置 ADMIN/MEMBER | 重置成功；目标全部旧 Token 为 HTTP 401 TOKEN_REVOKED；管理员及其他账号的 Token 不受影响 |
 | MEMBER 调用重置、ADMIN 重置其他管理员或超级管理员、管理员重置本人 | HTTP 403 FORBIDDEN |
