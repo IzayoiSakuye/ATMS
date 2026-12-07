@@ -87,7 +87,7 @@ class AuthService {
         requireWrite(users.changePassword(identity.id(), identity.version(), passwords.encode(newPassword)), identity);
     }
 
-    /** 重新核对管理员与目标账号，设置临时密码并撤销目标旧 Token。 */
+    /** 在锁定的账号上确认重置权限，再设置临时密码并撤销目标旧 Token。 */
     @Transactional
     void resetPassword(Session session, long targetId, String tempPassword) {
         if (session.profile().role() == Role.MEMBER) {
@@ -112,10 +112,8 @@ class AuthService {
 
         Account target = (actorId <= targetId ? second : first).orElseThrow(AuthError.USER_NOT_FOUND::failure);
         Role targetRole = target.profile().role();
-        if (targetRole == Role.SUPER_ADMIN) {
-            throw AuthError.PROTECTED_SUPER_ADMIN.failure();
-        }
-        if (actorId == targetId || (actorRole == Role.ADMIN && targetRole != Role.MEMBER)) {
+        if (actorId == targetId || targetRole == Role.SUPER_ADMIN
+                || (actorRole == Role.ADMIN && targetRole != Role.MEMBER)) {
             throw AuthError.FORBIDDEN.failure();
         }
         users.resetPassword(targetId, hash);

@@ -18,7 +18,6 @@ enum AuthError {
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "指定用户不存在"),
     USERNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "用户名已存在"),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "邮箱已存在"),
-    PROTECTED_SUPER_ADMIN(HttpStatus.CONFLICT, "超级管理员的密码须由本人修改"),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "请求过于频繁"),
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "服务暂不可用"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "内部服务错误");
