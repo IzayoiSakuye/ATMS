@@ -19,8 +19,8 @@ import tools.jackson.databind.json.JsonMapper;
 final class AuthRateLimit extends OncePerRequestFilter {
     private static final long WINDOW_NANOS = Duration.ofMinutes(1).toNanos();
     private static final int MAX_CLIENTS = 10_000;
-    private static final int LOGIN_LIMIT = 10;
-    private static final int REGISTER_LIMIT = 5;
+    private static final int LOGIN_LIMIT = 100;
+    private static final int REGISTER_LIMIT = 100;
 
     private final RequestMatcher login;
     private final RequestMatcher register;
