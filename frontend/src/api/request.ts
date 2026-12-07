@@ -17,12 +17,19 @@ function isApiEnvelope(value: unknown): value is { code: string; message: string
     'message' in value && typeof value.message === 'string' && 'data' in value
 }
 
-// JSON 接口使用相对于 apiBaseUrl 的路径，例如 /auth/me。
-export async function request<T>(path: `/${string}`, options: RequestInit = {}): Promise<T | undefined> {
+/** 请求相对于 apiBaseUrl 的 JSON 接口，受保护操作显式传入会话令牌。 */
+export async function request<T>(
+  path: `/${string}`,
+  options: RequestInit = {},
+  accessToken?: string,
+): Promise<T | undefined> {
   const timeout = AbortSignal.timeout(config.requestTimeoutMs)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   const headers = new Headers(options.headers)
   headers.set('Accept', 'application/json')
+  if (accessToken) {
+    headers.set(config.authorizationHeader, `${config.authorizationScheme} ${accessToken}`)
+  }
   if (options.body != null && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
