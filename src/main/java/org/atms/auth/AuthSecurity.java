@@ -52,7 +52,14 @@ class AuthSecurity {
             PATHS.matcher(HttpMethod.PATCH, AuthController.PASSWORD),
             PATHS.matcher(HttpMethod.POST, AuthController.LOGOUT));
 
-    /** 启用 Bearer 鉴权，并在解析公开入口的请求体前限流。 */
+    /**
+     * 启用 Bearer 鉴权，并在解析公开入口的请求体前限流。
+     *
+     * @param http 安全过滤器链的构建器
+     * @param manager 为当前请求解析 Bearer 认证管理器
+     * @param json 用于写出过滤器错误响应的序列化器
+     * @return 包含公开入口、角色约束及认证规则的无状态过滤器链
+     */
     @Bean
     SecurityFilterChain authFilterChain(HttpSecurity http, AuthenticationManagerResolver<HttpServletRequest> manager,
                                       JsonMapper json) {
@@ -85,7 +92,11 @@ class AuthSecurity {
                 .build();
     }
 
-    /** 要求字符串及整数请求字段使用对应的 JSON 类型。 */
+    /**
+     * 要求字符串及整数请求字段使用对应的 JSON 类型。
+     *
+     * @return 拒绝指定隐式类型转换的 JSON 配置器
+     */
     @Bean
     JsonMapperBuilderCustomizer authJsonTypes() {
         return builder -> builder
@@ -97,7 +108,13 @@ class AuthSecurity {
                         config.setCoercion(CoercionInputShape.String, CoercionAction.Fail));
     }
 
-    /** 从已验证 Token 载入当前权限并限制临时密码的使用范围。 */
+    /**
+     * 按数据库中的当前角色授予权限，待改密账号仅可查本人、改密和退出。
+     *
+     * @param tokens 用于校验 Bearer Token 并提取身份声明的组件
+     * @param auth 用于核对账号状态和版本并加载本人资料的服务
+     * @return 按请求路径选择认证规则并将已认证 {@link Session} 用作主体的解析器
+     */
     @Bean
     AuthenticationManagerResolver<HttpServletRequest> authManager(AuthTokens tokens, AuthService auth) {
         return request -> authentication -> {
@@ -121,7 +138,14 @@ class AuthSecurity {
         };
     }
 
-    /** 在安全过滤器中使用与控制器相同的错误信封。 */
+    /**
+     * 在安全过滤器中写入公共错误响应，HTTP 401 附带 Bearer 质询头。
+     *
+     * @param response 当前请求的 HTTP 响应
+     * @param json 用于写出公共错误信封的序列化器
+     * @param error 决定状态码和响应内容的业务错误
+     * @throws IOException 写入响应失败
+     */
     static void writeError(HttpServletResponse response, JsonMapper json, AuthError error) throws IOException {
         response.setStatus(error.status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -135,7 +159,11 @@ class AuthSecurity {
     private static final class BearerFailure extends AuthenticationException {
         private final AuthError error;
 
-        /** 保存可向客户端公开的认证错误。 */
+        /**
+         * 保存可向客户端公开的认证错误。
+         *
+         * @param error 由认证失败处理器用于生成响应的业务错误
+         */
         private BearerFailure(AuthError error) {
             super(error.message);
             this.error = error;

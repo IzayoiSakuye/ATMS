@@ -25,13 +25,22 @@ enum AuthError {
     final HttpStatus status;
     final String message;
 
-    /** 绑定公共 HTTP 状态码及对外消息。 */
+    /**
+     * 绑定公共 HTTP 状态码及对外消息。
+     *
+     * @param status 该错误映射的 HTTP 状态
+     * @param message 可向客户端公开的消息
+     */
     AuthError(HttpStatus status, String message) {
         this.status = status;
         this.message = message;
     }
 
-    /** 将业务失败交给统一的响应处理。 */
+    /**
+     * 将业务失败交给统一的响应处理。
+     *
+     * @return 携带当前业务错误的异常
+     */
     Failure failure() {
         return new Failure(this);
     }
@@ -40,7 +49,11 @@ enum AuthError {
     static final class Failure extends RuntimeException {
         final AuthError error;
 
-        /** 保存业务错误及其公开消息。 */
+        /**
+         * 保存业务错误及其公开消息。
+         *
+         * @param error 由响应处理器映射为 HTTP 错误的业务错误
+         */
         Failure(AuthError error) {
             super(error.message);
             this.error = error;

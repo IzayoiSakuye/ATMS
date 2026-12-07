@@ -24,30 +24,58 @@ class AuthRepository {
 
     private final JdbcTemplate jdbc;
 
-    /** 复用应用的数据源和事务。 */
+    /**
+     * 复用应用的数据源和事务。
+     *
+     * @param jdbc 配置为使用应用数据源的模板
+     */
     AuthRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
-    /** 按唯一用户名读取登录所需的账号。 */
+    /**
+     * 按唯一用户名读取登录所需的账号。
+     *
+     * @param username 登录时提交的用户名
+     * @return 含密码哈希和版本的账号快照，账号不存在时为空
+     */
     Optional<Account> findByUsername(String username) {
         return jdbc.query(SELECT_USER + " WHERE username = ?", this::readAccount, username)
                 .stream().findFirst();
     }
 
-    /** 按主键读取当前账号及 Token 版本。 */
+    /**
+     * 按主键读取当前账号及 Token 版本。
+     *
+     * @param id 账号的数据库主键
+     * @return 当前账号快照，账号不存在时为空
+     */
     Optional<Account> findById(long id) {
         return jdbc.query(SELECT_USER + " WHERE id = ?", this::readAccount, id)
                 .stream().findFirst();
     }
 
-    /** 在修改事务中读取并锁定账号的当前状态。 */
+    /**
+     * 在调用方的事务中读取账号并持有行锁至事务结束。
+     *
+     * @param id 待锁定账号的数据库主键
+     * @return 加锁查询得到的账号快照，账号不存在时为空
+     */
     Optional<Account> lockById(long id) {
         return jdbc.query(SELECT_USER + " WHERE id = ? FOR UPDATE", this::readAccount, id)
                 .stream().findFirst();
     }
 
-    /** 插入启用的队员并返回数据库生成的主键。 */
+    /**
+     * 插入启用且无需首次改密的队员。
+     *
+     * @param username 用于登录的唯一用户名
+     * @param nickname 对外显示的昵称
+     * @param email 可选邮箱，未填写时为 {@code null}
+     * @param grade 入学年份
+     * @param hash 初始密码的 BCrypt 哈希
+     * @return 数据库生成的账号主键
+     */
     long insertMember(String username, String nickname, String email, int grade, String hash) {
         var keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
@@ -66,7 +94,14 @@ class AuthRepository {
         return Objects.requireNonNull(keyHolder.getKey()).longValue();
     }
 
-    /** 按启用状态和当前版本更新本人密码，同时撤销旧 Token。 */
+    /**
+     * 按启用状态和版本更新密码，清除改密标记并递增撤销版本。
+     *
+     * @param id 本人账号的数据库主键
+     * @param version 已验证 Token 携带的预期账号版本
+     * @param hash 新密码的 BCrypt 哈希
+     * @return 成功更新时为 1，账号不存在、未启用或版本不匹配时为 0
+     */
     int changePassword(long id, int version, String hash) {
         return jdbc.update("""
                 UPDATE `user`
@@ -75,7 +110,12 @@ class AuthRepository {
                 """, hash, id, version);
     }
 
-    /** 更新已锁定的目标账号并标记其下次登录须改密。 */
+    /**
+     * 为目标账号设置临时密码和改密标记，并递增版本以撤销旧 Token。
+     *
+     * @param id 当前事务中已锁定且通过重置权限检查的目标账号主键
+     * @param hash 临时密码的 BCrypt 哈希
+     */
     void resetPassword(long id, String hash) {
         jdbc.update("""
                 UPDATE `user`
@@ -84,7 +124,13 @@ class AuthRepository {
                 """, hash, id);
     }
 
-    /** 仅为仍启用且版本匹配的账号撤销 Token。 */
+    /**
+     * 仅为仍启用且版本匹配的账号递增撤销版本。
+     *
+     * @param id 本人账号的数据库主键
+     * @param version 已验证 Token 携带的预期账号版本
+     * @return 成功更新时为 1，账号不存在、未启用或版本不匹配时为 0
+     */
     int revoke(long id, int version) {
         return jdbc.update("""
                 UPDATE `user` SET token_ver = token_ver + 1
@@ -92,7 +138,14 @@ class AuthRepository {
                 """, id, version);
     }
 
-    /** 将数据库账号映射为认证内部数据和可公开的资料。 */
+    /**
+     * 将数据库账号映射为认证内部数据和本人资料。
+     *
+     * @param row 已定位到待映射账号的结果集
+     * @param rowNumber JDBC 行映射器传入的行号
+     * @return 将密码哈希和撤销版本存放于本人资料之外的账号快照
+     * @throws SQLException 无法读取结果集中的字段
+     */
     private Account readAccount(ResultSet row, int rowNumber) throws SQLException {
         Long teamId = row.getObject("team_id", Long.class);
         var profile = new Profile(row.getString("id"), row.getString("username"), row.getString("nickname"),
@@ -106,7 +159,11 @@ class AuthRepository {
 
     /** 保存认证所需的数据库账号快照。 */
     record Account(Profile profile, String passwordHash, int tokenVersion) {
-        /** 避免框架的诊断输出记录密码或哈希。 */
+        /**
+         * 避免框架的诊断输出记录密码或哈希。
+         *
+         * @return 诊断用的类型名
+         */
         @Override
         public String toString() {
             return "Account";

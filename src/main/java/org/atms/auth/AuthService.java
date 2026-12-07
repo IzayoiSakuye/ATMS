@@ -20,13 +20,27 @@ class AuthService {
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder();
     private final String missingAccountHash = passwords.encode(UUID.randomUUID().toString());
 
-    /** 注入账号存取和 Access Token 签发组件。 */
+    /**
+     * 注入账号存取和 Access Token 签发组件。
+     *
+     * @param users 提供账号查询及事务内写入
+     * @param tokens 为通过登录验证的账号签发 Access Token
+     */
     AuthService(AuthRepository users, AuthTokens tokens) {
         this.users = users;
         this.tokens = tokens;
     }
 
-    /** 注册启用的队员并返回已持久化的本人资料。 */
+    /**
+     * 注册启用的队员，默认无需改密。
+     *
+     * @param username 用于登录的唯一用户名
+     * @param nickname 对外显示的昵称
+     * @param email 可选邮箱，空字符串按未填写处理
+     * @param grade 入学年份
+     * @param password 用于计算初始 BCrypt 哈希的密码
+     * @return 从数据库读取的新账号资料
+     */
     @Transactional
     Profile register(String username, String nickname, String email, int grade, String password) {
         validateName(username);
@@ -52,7 +66,13 @@ class AuthService {
         }
     }
 
-    /** 校验登录凭据并为启用账号签发 Token。 */
+    /**
+     * 校验登录凭据并为启用账号签发 Token。
+     *
+     * @param username 用于查询登录账号的用户名
+     * @param password 用于与 BCrypt 哈希比对的密码
+     * @return 含 Access Token、有效期和账号改密状态的登录结果
+     */
     AuthTokens.Login login(String username, String password) {
         validateName(username);
         Account user = users.findByUsername(username).orElse(null);
@@ -64,14 +84,26 @@ class AuthService {
         return tokens.issue(user);
     }
 
-    /** 按已验签身份读取当前资料并验证数据库版本。 */
+    /**
+     * 核对当前账号的启用状态和 Token 撤销版本。
+     *
+     * @param identity 从已验证 JWT 提取的账号主键和版本
+     * @param missingAccount 当前路由在账号不存在时使用的业务错误
+     * @return 当前账号资料，包含鉴权使用的角色和必须改密标记
+     */
     Profile authenticate(AuthTokens.Identity identity, AuthError missingAccount) {
         Account user = users.findById(identity.id()).orElseThrow(missingAccount::failure);
         validateSession(user, identity);
         return user.profile();
     }
 
-    /** 核对原密码，以当前 Token 版本提交新密码和撤销操作。 */
+    /**
+     * 核对原密码，按 Token 版本条件更新哈希、清除改密标记并撤销旧 Token。
+     *
+     * @param session 当前请求的已认证主体，用于确定本人账号和预期版本
+     * @param oldPassword 当前密码，首次改密时为当前临时密码
+     * @param newPassword 符合密码规则且与原密码不同的新密码
+     */
     @Transactional
     void changePassword(Session session, String oldPassword, String newPassword) {
         AuthTokens.Identity identity = session.identity();
@@ -87,7 +119,14 @@ class AuthService {
         requireWrite(users.changePassword(identity.id(), identity.version(), passwords.encode(newPassword)), identity);
     }
 
-    /** 在锁定的账号上确认重置权限，再设置临时密码并撤销目标旧 Token。 */
+    /**
+     * 锁定操作者和目标账号后复核权限，设置临时密码、标记必须改密并撤销目标旧 Token。
+     * 普通管理员仅可重置队员，超级管理员可重置普通管理员和队员，禁止重置本人。
+     *
+     * @param session 当前请求的已认证主体，提供操作者身份及请求鉴权时的资料
+     * @param targetId 待重置账号的数据库主键
+     * @param tempPassword 用于计算目标账号新哈希的临时密码
+     */
     @Transactional
     void resetPassword(Session session, long targetId, String tempPassword) {
         if (session.profile().role() == Role.MEMBER) {
@@ -119,14 +158,23 @@ class AuthService {
         users.resetPassword(targetId, hash);
     }
 
-    /** 仅撤销当前有效版本，拒绝已撤销的 Token 再次写入。 */
+    /**
+     * 按当前有效版本递增账号的撤销版本，使该账号各设备的旧 Token 失效。
+     *
+     * @param session 当前请求的已认证主体，提供本人账号和待核对的 Token 版本
+     */
     @Transactional
     void logout(Session session) {
         AuthTokens.Identity identity = session.identity();
         requireWrite(users.revoke(identity.id(), identity.version()), identity);
     }
 
-    /** 在条件写入未命中时读取最新账号并区分拒绝原因。 */
+    /**
+     * 在条件写入未命中时锁定并读取最新账号，以区分账号失效、版本失效和写入异常。
+     *
+     * @param affected 条件更新影响的行数，恰为 1 时表示成功
+     * @param identity 写入所用的账号主键和预期版本
+     */
     private void requireWrite(int affected, AuthTokens.Identity identity) {
         if (affected == 1) {
             return;
@@ -136,7 +184,12 @@ class AuthService {
         throw AuthError.INTERNAL_ERROR.failure();
     }
 
-    /** 检查账号状态及 Token 版本是否仍匹配。 */
+    /**
+     * 检查账号状态及 Token 版本是否仍匹配。
+     *
+     * @param user 从数据库读取的当前账号
+     * @param identity 已验证的 JWT 身份，提供待核对版本
+     */
     private void validateSession(Account user, AuthTokens.Identity identity) {
         requireActive(user);
         if (user.tokenVersion() != identity.version()) {
@@ -144,14 +197,22 @@ class AuthService {
         }
     }
 
-    /** 禁用或退队账号不能登录或通过鉴权。 */
+    /**
+     * 禁用或退队账号不能登录或通过鉴权。
+     *
+     * @param user 待核对启用状态的账号
+     */
     private void requireActive(Account user) {
         if (!"ACTIVE".equals(user.profile().status())) {
             throw AuthError.ACCOUNT_INACTIVE.failure();
         }
     }
 
-    /** 用户名和昵称使用数据库字符长度限制。 */
+    /**
+     * 校验名称非空白、可用 UTF-8 表示，且符合数据库字符长度限制。
+     *
+     * @param value 待验证的用户名或昵称
+     */
     private void validateName(String value) {
         if (value.isBlank() || value.codePointCount(0, value.length()) > 64
                 || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
@@ -159,25 +220,45 @@ class AuthService {
         }
     }
 
-    /** 新密码沿用基线的最小字符数和 BCrypt 字节限制。 */
+    /**
+     * 新密码沿用基线的最小字符数和 BCrypt 字节限制。
+     *
+     * @param value 待设置的新密码或临时密码
+     */
     private void validateNewPassword(String value) {
         if (value.isBlank() || value.codePointCount(0, value.length()) < 12 || !isBcryptInput(value)) {
             throw AuthError.INVALID_PASSWORD.failure();
         }
     }
 
-    /** 避免 BCrypt 截断或 UTF-8 编码替换密码内容。 */
+    /**
+     * 避免 BCrypt 截断或 UTF-8 编码替换密码内容。
+     *
+     * @param value 待计算哈希或比对的密码
+     * @return 密码非空且可完整传入 BCrypt 时为 {@code true}
+     */
     private boolean isBcryptInput(String value) {
         return !value.isEmpty() && value.length() <= 72 && value.indexOf('\0') < 0
                 && StandardCharsets.UTF_8.newEncoder().canEncode(value)
                 && value.getBytes(StandardCharsets.UTF_8).length <= 72;
     }
 
-    /** 根据 MySQL 报告的约束确定对应的唯一冲突。 */
+    /**
+     * 根据 MySQL 报告的约束确定对应的唯一冲突。
+     *
+     * @param message 数据库异常消息
+     * @param key 迁移脚本中定义的唯一键名
+     * @return 消息末尾匹配指定键名时为 {@code true}，允许表名前缀
+     */
     private boolean isUniqueKey(String message, String key) {
         return message != null && (message.endsWith("'" + key + "'") || message.endsWith("." + key + "'"));
     }
 
-    /** 携带本次请求已验证的身份和当前资料。 */
+    /**
+     * 携带本次请求已验证的身份和当前资料。
+     *
+     * @param identity 来自已验证 JWT 的账号主键和版本
+     * @param profile 鉴权时从数据库读取的账号资料和角色
+     */
     record Session(AuthTokens.Identity identity, Profile profile) {}
 }

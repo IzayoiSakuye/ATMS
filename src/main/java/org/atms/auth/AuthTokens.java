@@ -37,7 +37,14 @@ final class AuthTokens {
     private final String audience;
     private final long ttlSeconds;
 
-    /** 校验环境配置并初始化 JWT 签发和验签组件。 */
+    /**
+     * 校验环境配置并初始化 JWT 签发和验签组件。
+     *
+     * @param secret Base64 编码的 HS256 共享密钥，解码后至少 32 字节
+     * @param issuer 签发时写入且验证时要求匹配的签发者
+     * @param audience 签发时写入且验证时要求包含的受众
+     * @param ttlSeconds Access Token 的有效秒数
+     */
     AuthTokens(@Value("${atms.auth.jwt-secret-base64}") String secret,
                @Value("${atms.auth.jwt-issuer}") String issuer,
                @Value("${atms.auth.jwt-audience}") String audience,
@@ -63,7 +70,12 @@ final class AuthTokens {
         this.decoder.setJwtValidator(this::validateClaims);
     }
 
-    /** 使用当前账号版本签发 Token 并组装登录响应。 */
+    /**
+     * 将账号主键和当前撤销版本分别写入 {@code sub} 和 {@code ver}。
+     *
+     * @param user 已通过凭据和启用状态检查的账号快照
+     * @return 含 Bearer Token、过期时间和改密标记的登录结果
+     */
     Login issue(Account user) {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         Instant expiresAt = now.plusSeconds(ttlSeconds);
@@ -76,7 +88,14 @@ final class AuthTokens {
                 expiresAt.atOffset(ZoneOffset.UTC), profile.mustChangePassword());
     }
 
-    /** 验签并校验声明后，只提取账号主键和撤销版本。 */
+    /**
+     * 校验 HS256 签名及声明，账号状态和撤销版本由调用方查库确认。
+     *
+     * @param token 从请求提取的 Bearer Token 值
+     * @return 从已验证声明提取的账号主键和撤销版本
+     * @throws AuthError.Failure Token 过期时为 {@code TOKEN_EXPIRED}，
+     *         其他签名或声明校验失败时为 {@code UNAUTHORIZED}
+     */
     Identity read(String token) {
         try {
             Jwt jwt = decoder.decode(token);
@@ -90,7 +109,12 @@ final class AuthTokens {
         }
     }
 
-    /** 校验签发者、受众、账号声明和时效，区分已过期 Token。 */
+    /**
+     * 校验签发者、受众、账号声明和时效。
+     *
+     * @param jwt 解码器完成验签后交给声明校验器的 JWT
+     * @return 校验成功，或区分过期与其他声明校验失败的结果
+     */
     private OAuth2TokenValidatorResult validateClaims(Jwt jwt) {
         var audiences = jwt.getAudience();
         var expires = jwt.getExpiresAt();
@@ -113,13 +137,22 @@ final class AuthTokens {
         return OAuth2TokenValidatorResult.success();
     }
 
-    /** 已校验的用户主键及版本声明。 */
+    /**
+     * 已通过 JWT 校验的身份声明。
+     *
+     * @param id {@code sub} 中的账号主键
+     * @param version {@code ver} 中签发时的账号撤销版本
+     */
     record Identity(long id, int version) {}
 
     /** 登录后交给客户端的身份、Token 及失效时间。 */
     record Login(String userId, String username, Role role, String accessToken, String tokenType,
                  long expiresIn, OffsetDateTime expiresAt, boolean mustChangePassword) {
-        /** 避免框架的诊断输出记录访问令牌。 */
+        /**
+         * 避免框架的诊断输出记录访问令牌。
+         *
+         * @return 诊断用的类型名
+         */
         @Override
         public String toString() {
             return "Login";

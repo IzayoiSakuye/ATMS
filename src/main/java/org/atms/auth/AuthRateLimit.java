@@ -28,14 +28,28 @@ final class AuthRateLimit extends OncePerRequestFilter {
     private final Map<Client, Integer> attempts = new HashMap<>();
     private long windowStart = System.nanoTime();
 
-    /** 复用安全配置的公开路由及 JSON 序列化器。 */
+    /**
+     * 复用安全配置的公开路由及 JSON 序列化器。
+     *
+     * @param login 登录路由匹配器
+     * @param register 注册路由匹配器
+     * @param json 用于写出超限响应的序列化器
+     */
     AuthRateLimit(RequestMatcher login, RequestMatcher register, JsonMapper json) {
         this.login = login;
         this.register = register;
         this.json = json;
     }
 
-    /** 在认证或读请求体前记录请求并及时拒绝超限访问。 */
+    /**
+     * 在认证或读取请求体前计数，超限时返回 HTTP 429 和 {@code Retry-After}。
+     *
+     * @param request 用于识别入口和服务端收到的客户端地址
+     * @param response 用于写入超限响应
+     * @param chain 放行请求时调用的后续过滤器链
+     * @throws ServletException 后续过滤器链处理失败
+     * @throws IOException 写入响应或执行后续过滤器时发生 I/O 错误
+     */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -52,7 +66,13 @@ final class AuthRateLimit extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** 在线程共享的固定窗口内计数并限制地址表大小。 */
+    /**
+     * 在进程内按固定窗口计数，额度用尽或计数表已满时拒绝请求。
+     *
+     * @param client 由客户端地址与登录或注册入口组成的计数键
+     * @param limit 该入口每个窗口允许的请求数
+     * @return 放行时为 0，拒绝时为窗口剩余的整秒数加 1
+     */
     private synchronized long retryAfter(Client client, int limit) {
         long now = System.nanoTime();
         long elapsed = now - windowStart;
