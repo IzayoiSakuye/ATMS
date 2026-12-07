@@ -142,8 +142,57 @@ Windows 可使用 `mvnw.cmd test` / `mvnw.cmd verify`；无 Wrapper 时使用 `m
 - MySQL 数据使用持久化卷；服务就绪与启动顺序应有合理处理。
 - 默认不向公网暴露数据库端口，开发调试暴露需遵循既有配置。
 - 更新 README 中必要的启动、配置、数据库初始化和测试说明。
-- 如存在 Compose 配置，可使用 `docker compose config` 验证配置；具备运行条件且任务涉及部署时，再验证服务启动与关键功能。
+- 具备运行条件且任务涉及部署时，验证服务启动与关键功能。
 - 不使用 `docker compose down -v` 或其他可能删除数据的指令，除非负责人明确授权。
+
+### 11.1 本地 `.env` 配置
+
+从仓库根目录的 `.env.example` 创建 `.env`，已有 `.env` 时在原文件上核对所需字段。Compose 会读取根目录 `.env`，独立验证时可用 `--env-file <文件>` 指定另一份配置。密码使用本地生成的随机值，真实凭据仅保留在部署环境，提交时只保留模板。
+
+| 变量 | 设置说明 |
+| --- | --- |
+| `MYSQL_ROOT_PASSWORD` | MySQL root 密码。Compose 要求非空。 |
+| `MYSQL_PASSWORD` | MySQL 应用账号 `atms` 的密码，Java 数据源也使用此值。Compose 要求非空，使用与 root 不同的随机密码。 |
+| `ATMS_SUPER_ADMIN_USERNAME` | 数据库缺少超级管理员时使用的用户名。填写 1–64 个 Unicode 码点，不能全为空白。 |
+| `ATMS_SUPER_ADMIN_PASSWORD` | 初始超级管理员密码。至少 12 个 Unicode 码点，UTF-8 编码最多 72 字节，不能全为空白。 |
+| `ATMS_SUPER_ADMIN_GRADE` | 超级管理员入学年份。填写首位非零的四位数字，例如 `2025`。 |
+
+MySQL 用环境变量初始化空数据卷。已有数据卷时，更改 `.env` 的 MySQL 密码不会同步修改库内账号。已有超级管理员时，应用跳过引导，原账号及密码哈希会保留。
+
+### 11.2 Docker Compose 常用命令
+
+以下命令在仓库根目录执行。`config -q` 仅校验配置，避免把插值后的凭据打印到终端或日志。
+
+| 操作 | 命令 |
+| --- | --- |
+| 校验配置 | `docker compose config -q` |
+| 构建并启动，等待服务健康 | `docker compose up -d --build --wait` |
+| 查看服务状态 | `docker compose ps` |
+| 查看应用和数据库的最近日志 | `docker compose logs --tail=100 app db` |
+| 检查应用健康 | `curl --fail http://127.0.0.1:8080/actuator/health` |
+| 停止并移除容器，保留数据库卷 | `docker compose down` |
+
+### 11.3 MySQL 连接与迁移核对
+
+应用容器通过 `db:3306` 连接 `atms` 库。MySQL 默认没有宿主机端口映射，从数据库容器进入客户端，在提示时输入 `.env` 中的 `MYSQL_PASSWORD`。
+
+```bash
+docker compose exec db mysql -u atms -p atms
+```
+
+进入 MySQL 后，可只读核对 Flyway 迁移记录和超级管理员状态。
+
+```sql
+SELECT version, description, success
+FROM flyway_schema_history
+ORDER BY installed_rank;
+
+SELECT id, username, status, must_change_password
+FROM `user`
+WHERE role = 'SUPER_ADMIN';
+```
+
+应用在启动时自动运行 Flyway。空库验证使用独立的 Compose 项目名、环境文件和数据卷，启动前确认本机 `8080` 可用。新增迁移使用更高版本的脚本，保留已经执行过的脚本。
 
 ## 12. Git 与文件操作规范
 

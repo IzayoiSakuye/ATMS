@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: atms
+  datasource:
+    hikari:
+      connection-init-sql: "SET time_zone = '+00:00'"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
