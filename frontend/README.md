@@ -24,7 +24,7 @@ npm run dev
 
 本地联调时，先准备实现 [认证契约](../docs/api.md#2-auth-认证模块) 的 Java 服务，再启动上述 Vite 开发服务器。浏览器请求同源 `/api/v1/auth/*`，Vite 默认转发至 `http://127.0.0.1:8080`，保留 `/api/v1` 前缀；服务地址不同时，修改 `src/config/index.ts` 的 `devProxyTarget` 并重启 Vite。受保护请求由前端自动附加 `Authorization: Bearer` 请求头，无需手动保存 Token。
 
-后端尚未就绪时，可将 `devProxyTarget` 指向自行准备的本地受控 Mock 服务，按契约返回 JSON 信封、错误码及退出接口的 HTTP 204 空响应，验证以下动线。仓库未提供可直接启动的 Mock 脚本；已有 Mock 流程记录不代表 Java 实联通过，服务端角色层级和跨设备 Token 撤销仍待后端汇入后由 QA 验证。
+需要隔离后端验证前端动线时，可将 `devProxyTarget` 指向自行准备的本地受控 Mock 服务，按契约返回 JSON 信封、错误码及退出接口的 HTTP 204 空响应，验证以下动线。仓库未提供可直接启动的 Mock 脚本；已有 Mock 流程记录不代表 Java 实联通过，服务端角色层级和跨设备 Token 撤销的实际表现须通过真实后端联验确认。
 
 ### 本地验证动线
 
