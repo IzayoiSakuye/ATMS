@@ -1,9 +1,18 @@
-import { computed, onScopeDispose, readonly, shallowRef } from 'vue'
+import { computed, inject, onScopeDispose, readonly, shallowRef, type InjectionKey } from 'vue'
 import * as auth from '../api/auth.ts'
 import { ApiError } from '../api/request.ts'
 
-/** 管理首页的内存会话和认证操作。 */
+export const authSessionKey: InjectionKey<ReturnType<typeof createAuthSession>> = Symbol('authSession')
+
+/** 读取应用共用的内存会话。 */
 export function useAuthSession() {
+  const session = inject(authSessionKey)
+  if (!session) throw new Error('Auth session is unavailable')
+  return session
+}
+
+/** 管理应用的内存会话和认证操作。 */
+export function createAuthSession() {
   const token = shallowRef('')
   const identity = shallowRef<auth.Identity>()
   const mustChangePassword = shallowRef(false)
@@ -12,6 +21,10 @@ export function useAuthSession() {
   const notice = shallowRef('')
   const loginUsername = shallowRef('')
   const signedIn = computed(/** 根据当前内存中的令牌切换账号入口。 */ () => Boolean(token.value))
+  const canManageUsers = computed(/** 仅使用 /auth/me 确认的角色授权后台页面。 */ () =>
+    signedIn.value && !mustChangePassword.value &&
+    (identity.value?.role === 'ADMIN' || identity.value?.role === 'SUPER_ADMIN'),
+  )
   let expirationTimer: ReturnType<typeof setTimeout> | undefined
 
   /** 清空页面的上一条操作反馈。 */
@@ -161,6 +174,7 @@ export function useAuthSession() {
 
   return {
     signedIn,
+    canManageUsers,
     identity: readonly(identity),
     mustChangePassword: readonly(mustChangePassword),
     busy: readonly(busy),
