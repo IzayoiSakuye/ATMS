@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
-import { isPasswordInputValid, type Credentials } from '../api/auth.ts'
+import { RouterLink } from 'vue-router'
+import { isPasswordInputValid } from '../api/auth.ts'
+import { useAuthSession } from '../composables/useAuthSession.ts'
 
-const props = defineProps<{ busy: boolean; initialUsername: string }>()
-const emit = defineEmits<{ login: [credentials: Credentials]; register: [] }>()
-const username = shallowRef(props.initialUsername)
+const { busy, loginUsername, clearFeedback, signIn } = useAuthSession()
+const username = shallowRef(loginUsername.value)
 const password = shallowRef('')
 const error = shallowRef('')
 
@@ -19,7 +20,7 @@ function submit() {
     error.value = '请输入密码，密码的 UTF-8 长度最多为 72 字节。'
     return
   }
-  emit('login', { username: username.value, password: password.value })
+  void signIn({ username: username.value, password: password.value })
   password.value = ''
 }
 </script>
@@ -41,7 +42,7 @@ function submit() {
     </fieldset>
   </form>
   <div class="actions">
-    <button type="button" :disabled="busy" @click="emit('register')">注册账号</button>
+    <RouterLink :to="{ name: 'register' }" @click="clearFeedback">注册账号</RouterLink>
   </div>
   <p class="hint">忘记密码？请联系管理员重置。</p>
 </template>

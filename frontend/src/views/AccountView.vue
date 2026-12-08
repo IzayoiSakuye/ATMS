@@ -1,43 +1,26 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
-import { isPasswordInputValid, type Identity, type PasswordChange, type PasswordReset } from '../api/auth.ts'
+import { shallowRef } from 'vue'
+import { RouterLink } from 'vue-router'
+import { isPasswordInputValid } from '../api/auth.ts'
+import { useAuthSession } from '../composables/useAuthSession.ts'
+import { roleLabels, statusLabels } from './identityLabels.ts'
 
-const props = defineProps<{ identity?: Readonly<Identity>; busy: boolean; mustChangePassword: boolean }>()
-const emit = defineEmits<{
-  changePassword: [input: PasswordChange]
-  resetPassword: [input: PasswordReset]
-  retryIdentity: []
-  logout: []
-  clearFeedback: []
-}>()
+const {
+  identity, busy, mustChangePassword, canManageUsers, retryIdentity, updatePassword, signOut, clearFeedback,
+} = useAuthSession()
 
-type Page = 'identity' | 'password' | 'reset'
-
-const selectedPage = shallowRef<Page>('identity')
-const page = computed(/** 临时密码会话优先展示本人改密。 */ () =>
-  props.mustChangePassword ? 'password' : selectedPage.value,
-)
-const canReset = computed(/** 仅为服务端确认的管理员展示重置入口。 */ () =>
-  !props.mustChangePassword && (props.identity?.role === 'ADMIN' || props.identity?.role === 'SUPER_ADMIN'),
-)
-
-const roleLabels = { MEMBER: '队员', ADMIN: '管理员', SUPER_ADMIN: '超级管理员' }
-const statusLabels = { ACTIVE: '正常', DISABLED: '已停用', RETIRED: '已退队' }
+const changingPassword = shallowRef(false)
 const oldPassword = shallowRef('')
 const newPassword = shallowRef('')
-const tempPassword = shallowRef('')
-const targetId = shallowRef('')
 const error = shallowRef('')
 
-/** 切换账号操作并清理上一张表单的输入和反馈。 */
-function show(nextPage: Page) {
-  selectedPage.value = nextPage
+/** 打开或关闭本人改密表单并清理输入。 */
+function showPasswordForm(visible: boolean) {
+  changingPassword.value = visible
   oldPassword.value = ''
   newPassword.value = ''
-  tempPassword.value = ''
-  targetId.value = ''
   error.value = ''
-  emit('clearFeedback')
+  clearFeedback()
 }
 
 /** 由本人提交原密码和新密码。 */
@@ -51,38 +34,17 @@ function submitPassword() {
     error.value = '新密码必须与原密码不同。'
     return
   }
-  emit('changePassword', { old_password: oldPassword.value, new_password: newPassword.value })
+  void updatePassword({ old_password: oldPassword.value, new_password: newPassword.value })
   oldPassword.value = ''
   newPassword.value = ''
-}
-
-/** 保留字符串用户 ID 的精度，由服务端确认目标账号及权限。 */
-function submitReset() {
-  error.value = ''
-  if (!canReset.value) return
-  if (!/^[1-9][0-9]*$/.test(targetId.value)) {
-    error.value = '请输入有效的用户 ID。'
-    return
-  }
-  if (targetId.value === props.identity?.id) {
-    error.value = '请通过「修改密码」更新本人密码。'
-    return
-  }
-  if (!isPasswordInputValid(tempPassword.value)) {
-    error.value = '请输入临时密码，密码的 UTF-8 长度最多为 72 字节。'
-    return
-  }
-  emit('resetPassword', { user_id: targetId.value, temp_password: tempPassword.value })
-  tempPassword.value = ''
 }
 </script>
 
 <template>
-  <h1 v-if="page === 'password'">{{ mustChangePassword ? '修改临时密码' : '修改密码' }}</h1>
-  <h1 v-else-if="page === 'reset'">重置临时密码</h1>
-  <h1 v-else>我的账号</h1>
+  <h1>个人主页</h1>
 
-  <template v-if="page === 'identity'">
+  <section v-if="!changingPassword && !mustChangePassword" aria-labelledby="identity-heading">
+    <h2 id="identity-heading">个人身份</h2>
     <dl v-if="identity" class="identity">
       <dt>昵称</dt><dd>{{ identity.nickname }}</dd>
       <dt>用户名</dt><dd>{{ identity.username }}</dd>
@@ -91,12 +53,23 @@ function submitReset() {
       <dt>账号状态</dt><dd>{{ statusLabels[identity.status] }}</dd>
       <dt>入学年份</dt><dd>{{ identity.grade }}</dd>
       <dt>邮箱</dt><dd>{{ identity.email || '未填写' }}</dd>
+      <dt>队伍 ID</dt><dd>{{ identity.team_id ?? '未分配' }}</dd>
     </dl>
     <p v-else-if="busy" role="status">正在读取身份…</p>
-    <button v-else type="button" @click="emit('retryIdentity')">重新读取身份</button>
-  </template>
+    <button v-else type="button" @click="retryIdentity">重新读取身份</button>
+  </section>
 
-  <template v-if="page === 'password'">
+  <section v-if="identity && !changingPassword && !mustChangePassword" aria-labelledby="records-heading">
+    <h2 id="records-heading">个人记录</h2>
+    <dl class="identity">
+      <dt>出勤</dt><dd>暂无出勤数据</dd>
+      <dt>训练</dt><dd>暂无训练数据</dd>
+      <dt>比赛</dt><dd>暂无比赛数据</dd>
+    </dl>
+  </section>
+
+  <section v-if="changingPassword || mustChangePassword" aria-labelledby="password-heading">
+    <h2 id="password-heading">{{ mustChangePassword ? '修改临时密码' : '修改密码' }}</h2>
     <p v-if="mustChangePassword" class="hint">
       {{ identity ? identity.username + '，请' : '请' }}先修改临时密码，再使用新密码登录。
     </p>
@@ -116,43 +89,29 @@ function submitReset() {
         <button class="submit" type="submit">{{ busy ? '处理中…' : '保存新密码' }}</button>
       </fieldset>
     </form>
-  </template>
-
-  <template v-if="page === 'reset' && canReset">
-    <p class="hint">对方下次登录须修改临时密码，已有会话将失效。</p>
-    <form @submit.prevent="submitReset">
-      <fieldset class="fields" :disabled="busy">
-        <label class="field">
-          目标用户 ID
-          <input v-model.trim="targetId" name="user_id" inputmode="numeric" required />
-        </label>
-        <label class="field">
-          临时密码
-          <input v-model="tempPassword" name="temp_password" type="password" autocomplete="new-password"
-            aria-describedby="temp-password-hint" required />
-          <span id="temp-password-hint" class="hint">建议至少 12 个字符，UTF-8 编码最多 72 字节。</span>
-        </label>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button class="submit" type="submit">{{ busy ? '处理中…' : '设置临时密码' }}</button>
-      </fieldset>
-    </form>
-  </template>
+  </section>
 
   <div class="actions">
-    <button v-if="page === 'identity' && identity" type="button" :disabled="busy" @click="show('password')">
+    <button v-if="identity && !changingPassword && !mustChangePassword" type="button" :disabled="busy"
+      @click="showPasswordForm(true)">
       修改密码
     </button>
-    <button v-if="page === 'identity' && canReset" type="button" :disabled="busy" @click="show('reset')">
-      重置临时密码
+    <RouterLink v-if="canManageUsers && !changingPassword" :to="{ name: 'admin-users' }" @click="clearFeedback">
+      进入后台
+    </RouterLink>
+    <button v-if="changingPassword && !mustChangePassword" type="button" :disabled="busy"
+      @click="showPasswordForm(false)">
+      返回个人资料
     </button>
-    <button v-if="page !== 'identity' && !mustChangePassword" type="button" :disabled="busy" @click="show('identity')">
-      返回我的账号
-    </button>
-    <button type="button" :disabled="busy" @click="emit('logout')">退出登录</button>
+    <button type="button" :disabled="busy" @click="signOut">退出登录</button>
   </div>
 </template>
 
 <style scoped>
+form {
+  max-width: 25rem;
+}
+
 .identity {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

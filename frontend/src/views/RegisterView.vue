@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { reactive, shallowRef } from 'vue'
-import { isPasswordInputValid, type Registration } from '../api/auth.ts'
+import { RouterLink, useRouter } from 'vue-router'
+import { isPasswordInputValid } from '../api/auth.ts'
+import { useAuthSession } from '../composables/useAuthSession.ts'
 
-defineProps<{ busy: boolean }>()
-const emit = defineEmits<{ register: [input: Registration]; login: [] }>()
+const router = useRouter()
+const { busy, clearFeedback, signUp } = useAuthSession()
 const fields = reactive({ username: '', nickname: '', grade: '', email: '', password: '' })
 const error = shallowRef('')
 
-/** 提交公开注册字段，省略未填写的邮箱。 */
-function submit() {
+/** 提交公开注册字段，成功后返回登录。 */
+async function submit() {
   error.value = ''
   if (!fields.username || [...fields.username].length > 64 ||
       !fields.nickname || [...fields.nickname].length > 64) {
@@ -23,7 +25,7 @@ function submit() {
     error.value = '请输入密码，密码的 UTF-8 长度最多为 72 字节。'
     return
   }
-  emit('register', {
+  const registration = signUp({
     username: fields.username,
     nickname: fields.nickname,
     grade: Number(fields.grade),
@@ -31,6 +33,7 @@ function submit() {
     password: fields.password,
   })
   fields.password = ''
+  if (await registration) await router.replace({ name: 'login' })
 }
 </script>
 
@@ -65,6 +68,6 @@ function submit() {
     </fieldset>
   </form>
   <div class="actions">
-    <button type="button" :disabled="busy" @click="emit('login')">返回登录</button>
+    <RouterLink :to="{ name: 'login' }" @click="clearFeedback">返回登录</RouterLink>
   </div>
 </template>

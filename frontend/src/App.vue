@@ -1,50 +1,29 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
-import type { Registration } from './api/auth.ts'
+import { useTemplateRef, watch } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 import { useAuthSession } from './composables/useAuthSession.ts'
-import AccountView from './views/AccountView.vue'
-import LoginView from './views/LoginView.vue'
-import RegisterView from './views/RegisterView.vue'
 
-const {
-  signedIn, identity, mustChangePassword, busy, error, notice, loginUsername, clearFeedback,
-  signIn, signUp, retryIdentity, updatePassword, resetUserPassword, signOut,
-} = useAuthSession()
+const { error, notice } = useAuthSession()
+const route = useRoute()
+const main = useTemplateRef('main')
 
-const registering = shallowRef(false)
-
-/** 切换公开视图时清理上一页反馈。 */
-function showRegistration(show: boolean) {
-  clearFeedback()
-  registering.value = show
-}
-
-/** 注册成功时切回登录并保留成功提示。 */
-async function submitRegistration(input: Registration) {
-  if (await signUp(input)) registering.value = false
-}
+watch(
+  /** 页面内容切换后将焦点移至主区域。 */
+  () => route.name,
+  /** 让键盘用户从当前页面的开头继续导航。 */
+  () => main.value?.focus(),
+  { flush: 'post' },
+)
 </script>
 
 <template>
-  <main class="auth-shell">
-    <section class="card" aria-label="ATMS 认证">
+  <main ref="main" class="auth-shell" tabindex="-1">
+    <div class="card" :class="{ 'card--workspace': route.meta.requiresAuth }">
       <p class="system-name">ACM 集训队管理系统</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-      <AccountView
-        v-if="signedIn"
-        :identity="identity"
-        :busy="busy"
-        :must-change-password="mustChangePassword"
-        @change-password="updatePassword"
-        @reset-password="resetUserPassword"
-        @retry-identity="retryIdentity"
-        @logout="signOut"
-        @clear-feedback="clearFeedback"
-      />
-      <RegisterView v-else-if="registering" :busy="busy" @register="submitRegistration" @login="showRegistration(false)" />
-      <LoginView v-else :busy="busy" :initial-username="loginUsername" @login="signIn" @register="showRegistration(true)" />
-    </section>
+      <RouterView />
+    </div>
   </main>
 </template>
 
@@ -62,6 +41,7 @@ body {
 .auth-shell {
   box-sizing: border-box;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   min-height: 100dvh;
   padding: 1rem;
@@ -74,6 +54,10 @@ body {
   border: 1px solid #d9e1ee;
   border-radius: 1rem;
   background: #fff;
+}
+
+.auth-shell .card--workspace {
+  width: min(100%, 46rem);
 }
 
 .auth-shell h1 {
@@ -107,7 +91,8 @@ body {
 }
 
 .auth-shell .field input,
-.auth-shell button {
+.auth-shell button,
+.auth-shell .actions a {
   box-sizing: border-box;
   min-width: 0;
   min-height: 2.75rem;
@@ -118,9 +103,15 @@ body {
 }
 
 .auth-shell .field input,
-.auth-shell button {
+.auth-shell button,
+.auth-shell .actions a {
   color: #253955;
   background: #f2f5fa;
+}
+
+.auth-shell .actions a {
+  display: inline-flex;
+  align-items: center;
 }
 
 .auth-shell button:enabled {
