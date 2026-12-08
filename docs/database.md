@@ -225,7 +225,7 @@ Flyway V2（`src/main/resources/db/migration/V2__create_attendance.sql`）采用
 - 上述字段均非空。每次成功修正在同一事务内更新考勤记录并新增一笔审计，保留操作人、时间和原因；该表不保存修正前后状态快照，也不对 `record_id` 设置唯一约束，同一记录可有多笔修正审计。
 - V2 中 `attendance_session`、`attendance_records`、`attendance_leave` 和本表的日期时间字段均为 `DATETIME(3)`，实际采用毫秒精度；`attendance_leave.leave_date` 仍为 `DATE`。服务端按 UTC 保存日期时间，请假及场次日期匹配按上海时区解释。
 
-<!-- 请假登记仍独立保存在 attendance_leave；修正考勤结果不修改或删除按日请假登记，修正原因也不替代请假理由。 -->
+请假登记仍独立保存在 `attendance_leave`；修正考勤结果不修改或删除按日请假登记，修正原因也不替代请假理由。
 
 # attendance_leave 按日请假登记表
 

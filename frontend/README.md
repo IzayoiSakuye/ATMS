@@ -24,7 +24,7 @@ npm run dev
 - 会话仅保存在内存，刷新页面需重新登录；会话过期、本人改密成功或退出后清理当前会话并返回 `/login`。退出请求失败也会清理本地会话，并提示服务端退出结果未确认。
 - 未登录访问 `/me`、`/attendance`、`/admin/users` 或 `/admin/attendance` 会返回 `/login`；已登录队员访问任一后台路由会回到 `/me`。身份尚未确认或仍需首次改密时，访问考勤页或后台也会回到 `/me`。业务请求返回 HTTP 401 或 `ACCOUNT_INACTIVE` 时清理会话；返回 `PASSWORD_CHANGE_REQUIRED` 时回到 `/me` 完成首次改密。
 
-本地联调时，先按[根目录启动说明](../README.md#用-docker-构建并启动后端)启动同一 `feat/attendance` 分支的 Java 服务及 MySQL，应用启动时由 Flyway 执行 V2 考勤迁移，再启动上述 Vite 开发服务器。签到必须连接该分支实际实现的 Java 服务，仅启动前端无法完成签到。接口依据为[认证契约](../docs/api.md#2-auth-认证模块)和[考勤契约第 7 节](../docs/api.md#7-attendance-考勤模块)。浏览器请求同源 `/api/v1/auth/*`、`/api/v1/attendance-sessions*`、`/api/v1/attendance-leaves`、`/api/v1/attendance-records/*` 及 `/api/v1/users/{user_id}/attendance-*`，Vite 默认转发至 `http://127.0.0.1:8080`，保留 `/api/v1` 前缀；服务地址不同时，修改 `src/config/index.ts` 的 `devProxyTarget` 并重启 Vite。受保护请求由前端自动附加 `Authorization: Bearer` 请求头，无需手动保存 Token。
+本地联调时，使用同一检出版本的 Java 后端和前端：先按[根目录启动说明](../README.md#用-docker-构建并启动后端)启动 Java 服务及 MySQL，应用启动时由 Flyway 执行 V2 考勤迁移，再启动上述 Vite 开发服务器。仅启动前端无法完成签到。接口依据为[认证契约](../docs/api.md#2-auth-认证模块)和[考勤契约第 7 节](../docs/api.md#7-attendance-考勤模块)。浏览器请求同源 `/api/v1/auth/*`、`/api/v1/attendance-sessions*`、`/api/v1/attendance-leaves`、`/api/v1/attendance-records/*` 及 `/api/v1/users/{user_id}/attendance-*`，Vite 默认转发至 `http://127.0.0.1:8080`，保留 `/api/v1` 前缀；服务地址不同时，修改 `src/config/index.ts` 的 `devProxyTarget` 并重启 Vite。受保护请求由前端自动附加 `Authorization: Bearer` 请求头，无需手动保存 Token。
 
 需要隔离后端验证前端动线时，可将 `devProxyTarget` 指向自行准备的本地受控 Mock 服务，按契约返回 JSON 信封、错误码及退出接口的 HTTP 204 空响应，验证以下动线。仓库未提供可直接启动的 Mock 脚本；已有 Mock 流程记录不代表 Java 实联通过，服务端角色层级和跨设备 Token 撤销的实际表现须通过真实后端联验确认。
 
