@@ -2,6 +2,7 @@ import { watch } from 'vue'
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import type { createAuthSession } from './composables/useAuthSession.ts'
 import AccountView from './views/AccountView.vue'
+import AdminAttendanceView from './views/AdminAttendanceView.vue'
 import AdminUsersView from './views/AdminUsersView.vue'
 import AttendanceView from './views/AttendanceView.vue'
 import LoginView from './views/LoginView.vue'
@@ -25,6 +26,12 @@ export function createAppRouter(session: ReturnType<typeof createAuthSession>) {
         path: '/admin/users',
         name: 'admin-users',
         component: AdminUsersView,
+        meta: { requiresAuth: true, requiresAdmin: true },
+      },
+      {
+        path: '/admin/attendance',
+        name: 'admin-attendance',
+        component: AdminAttendanceView,
         meta: { requiresAuth: true, requiresAdmin: true },
       },
       { path: '/:pathMatch(.*)*', redirect: { name: 'login' } },

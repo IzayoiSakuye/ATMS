@@ -136,3 +136,34 @@ export function listLeaves(token: string, userId: string, dates: DateRange, page
     `/users/${encodeURIComponent(userId)}/attendance-leaves?${query}`, token, { signal },
   )
 }
+
+/** 创建场次，省略参加名单时由服务端确定全体有效队员。 */
+export function createSession(token: string, input: CreateSession) {
+  return attendanceRequest<AttendanceSession & { expected_count: number }>(sessionPath, token, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+/** 获取场次创建时确定的参与名单及考勤结果。 */
+export function listSessionRecords(token: string, sessionId: string, page: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ page: String(page) })
+  return attendanceRequest<Page<AttendanceRecord>>(
+    `${sessionPath}/${encodeURIComponent(sessionId)}/records?${query}`, token, { signal },
+  )
+}
+
+/** 按服务端状态机关闭或取消场次。 */
+export function changeSessionState(token: string, sessionId: string, action: 'close' | 'cancel') {
+  return attendanceRequest<AttendanceSession>(`${sessionPath}/${encodeURIComponent(sessionId)}/${action}`, token, {
+    method: 'POST',
+  })
+}
+
+/** 提交修正结果和审计必需的原因。 */
+export function correctRecord(token: string, recordId: string, input: Correction) {
+  return attendanceRequest<AttendanceRecord>(`/attendance-records/${encodeURIComponent(recordId)}`, token, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+}

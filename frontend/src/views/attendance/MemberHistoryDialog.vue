@@ -33,12 +33,13 @@ const error = computed(() => current.value.error.value)
 <template>
   <AttendanceDialog title="本人记录" @close="emit('close')">
     <div class="attendance-toolbar">
-      <label class="field">记录类型
-        <select v-model="type">
+      <div class="field">
+        <label for="attendance-history-type">记录类型</label>
+        <select id="attendance-history-type" v-model="type">
           <option value="records">考勤记录</option>
           <option value="leaves">请假登记</option>
         </select>
-      </label>
+      </div>
       <p class="hint">{{ day }}（上海时间）</p>
     </div>
     <p v-if="loading" role="status">正在读取记录…</p>

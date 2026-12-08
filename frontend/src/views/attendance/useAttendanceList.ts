@@ -13,11 +13,13 @@ export function useAttendanceList<T>(
   const error = shallowRef('')
 
   watch([query, page, revision], async ([key, currentPage], [previousKey], onCleanup) => {
-    if (key !== previousKey && currentPage !== 1) {
-      page.value = 1
-      return
+    if (key !== previousKey) {
+      data.value = undefined
+      if (currentPage !== 1) {
+        page.value = 1
+        return
+      }
     }
-    if (key !== previousKey) data.value = undefined
     if (!key) {
       loading.value = false
       error.value = ''
