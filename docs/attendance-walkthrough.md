@@ -15,6 +15,7 @@ sequenceDiagram
     participant F as 前端 API 与 Bearer 请求
     participant G as AuthSecurity 认证主体
     participant C as AttendanceController
+    participant T as Spring 定时调度器
     participant S as AttendanceService / AttendanceClosing
     participant R as AttendanceRepository
     participant D as MySQL
@@ -32,11 +33,14 @@ sequenceDiagram
     S->>R: 校验可见性；签到先锁场次再更新本人记录
     R->>D: 查询或事务写入
     D-->>M: 经各层返回本人记录，页面回显
-    A->>F: 手动结束；或后台定时任务到期触发
+    A->>F: 手动结束
     F->>G: 手动请求鉴权
     G->>C: 管理员 Session
-    C->>S: close；自动路径直接进入 AttendanceClosing
+    C->>S: close
     S->>R: 场次锁内结算剩余 PENDING，写 closed_at
+    R->>D: 原子提交 CLOSED 与结果
+    T->>S: closeDueSessions（后台独立触发）
+    S->>R: finishExpired 开启事务、锁内重查到期并结算
     R->>D: 原子提交 CLOSED 与结果
     M->>F: 查询本人历史
     F->>G: Bearer Token
@@ -221,7 +225,7 @@ Controller、`@Service`、`@Repository` 都由 Spring 管理。构造器参数�
 
 `@Transactional` 由 Spring 代理包围一次方法调用：正常完成提交，运行时异常回滚。创建、请假、手动关闭、修正显式使用 READ_COMMITTED；签到和取消使用事务默认隔离级别。只读分页及详情方法使用 `readOnly = true`。Controller 调用注入的 Service，因此可经过事务代理。
 
-写 SQL 虽然分散在 Repository 方法中，却参加外层 Service 的同一事务。可类比 Go 中让多个 SQL 操作共用同一个 `sql.Tx`，这里连接的事务归属由 Spring 管理。自动补结用 `TransactionTemplate` 为各场独立执行事务，避免一场异常回滚整批；模板默认参与已有事务，因此修正中先结案再修正仍处于同一个外层事务，校验失败会一并回滚。
+写 SQL 虽然分散在 Repository 方法中，却参加外层 Service 的同一事务。可类比 Go 中让多个 SQL 操作共用同一个 `sql.Tx`，这里连接的事务归属由 Spring 管理。自动结案和查询补结经 `finishExpired` 使用 `TransactionTemplate`；自动结案时每场独立执行事务，避免一场异常回滚整批，查询补结时模板默认参与已有事务。修正方法 `correct` 已有外层事务和场次锁，直接调用 `settleLocked`，不经过 `finishExpired` 或 `TransactionTemplate`；先结案再修正处于同一个外层事务，校验失败会一并回滚。
 
 并发控制的关键是所有签到、关闭、取消、修正及自动结案都遵守同一个场次行锁协议。锁一直持有到提交或回滚，保护该场次状态和记录更新，而非依赖浏览器按钮禁用。不同场次可独立处理，同一场次请求会串行等待。
 
@@ -305,7 +309,7 @@ Service 抛出 [AuthError.java](../src/main/java/org/atms/auth/AuthError.java) �
 ### 10.2 从建场到查结果
 
 1. 管理员登录，经“进入后台 → 考勤管理”建 A 场。选当前上海日期，开始设为刚过去的分钟、迟到设为约 2 分钟后、截止约 5 分钟后，使用全体有效队员或指定已核对的 ID。打开参与明细，确认 PENDING 人数。
-2. 甲从“个人主页 → 我的考勤”选择同一天，在迟到阈值前签到，查看正常及服务端签到时间；刷新后结果保持。乙在迟到阈值后签到，查看迟到。重复 API 请求的原结果行为见下一节验收证据，页面已签到后不再显示按钮。
+2. 甲从“个人主页 → 我的考勤”选择同一天，在迟到阈值前签到，查看正常及服务端签到时间；点击页面“刷新场次”，核对结果保持。浏览器整页刷新会丢失内存会话，重新登录后仍可查询该结果。乙在迟到阈值后签到，查看迟到。重复 API 请求的原结果行为见下一节验收证据，页面已签到后不再显示按钮。
 3. 丙为同一天登记请假，在“查看本人记录 → 请假登记”核对理由。此时场次明细仍为 PENDING，说明登记与结案结果分开保存。
 4. 管理员对 A 提前结束，确认甲乙保留正常、迟到，丙变为请假；保留一名无请假且未签到的队员时可看到缺勤。另建短 B 场不手动结束，截止后刷新核对自动或查询补结结果。
 5. 在 A 明细修正一条记录，填写符合窗口与阈值的时间及原因，保存后核对回显。需要展示审计时，可在隔离演示数据库中执行下方只读 SQL。
@@ -322,7 +326,7 @@ LIMIT 10;
 
 ### 10.3 实测证据及范围限制
 
-既有联验结论来自 [OWN-20 考勤模块整体验收](mention://issue/01a25313-16c3-7c42-bbf2-57cb51a54f00)，受测代码提交为 `16e774f47d3e85b4a60ac9472d861f11005bcb1b`。该工单附件 `ATMS-OWN-20-16e774f-QA.zip` 包含可复跑脚本、命令与原始结果。本文基线之后的两笔提交只改文档；这里引用已有实测，不声称本文编写期间重新运行了端到端验收。
+既有联验结论来自 [OWN-20 考勤模块整体验收](mention://issue/01a25313-16c3-7c42-bbf2-57cb51a54f00)，受测代码提交为 `16e774f47d3e85b4a60ac9472d861f11005bcb1b`。该工单附件 `ATMS-OWN-20-16e774f-QA.zip` 包含可复跑脚本、命令与原始结果。从受测提交到本文实现基线的两笔提交仅改文档；这里引用已有实测，不声称本文编写期间重新运行了端到端验收。
 
 - 真实 API / MySQL 9 组通过：三类角色、本人数据隔离、同日多场、上海午夜边界、正常与迟到、12 路并发重复签到、签到与结案竞争、请假优先级、自然和提前结案、取消留痕、修正审计。到截止后，未签到者得到 409 SESSION_CLOSED，已签到者重试返回首次结果。
 - 真实 Chromium 浏览器 3 组通过：360px 窄屏，个人主页到考勤、签到回显、日期筛选、请假及本人记录弹窗、键盘焦点与 Esc、后台创建/结束/取消/明细/修正、返回、退出和首改保护；个人主页和用户管理的临时密码重置也通过。
