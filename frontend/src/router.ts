@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vu
 import type { createAuthSession } from './composables/useAuthSession.ts'
 import AccountView from './views/AccountView.vue'
 import AdminUsersView from './views/AdminUsersView.vue'
+import AttendanceView from './views/AttendanceView.vue'
 import LoginView from './views/LoginView.vue'
 import RegisterView from './views/RegisterView.vue'
 
@@ -14,6 +15,12 @@ export function createAppRouter(session: ReturnType<typeof createAuthSession>) {
       { path: '/login', name: 'login', component: LoginView },
       { path: '/register', name: 'register', component: RegisterView },
       { path: '/me', name: 'me', component: AccountView, meta: { requiresAuth: true } },
+      {
+        path: '/attendance',
+        name: 'attendance',
+        component: AttendanceView,
+        meta: { requiresAuth: true, requiresIdentity: true },
+      },
       {
         path: '/admin/users',
         name: 'admin-users',
@@ -28,6 +35,9 @@ export function createAppRouter(session: ReturnType<typeof createAuthSession>) {
   function redirectFor(route: RouteLocationNormalized) {
     if (!route.meta.requiresAuth) return session.signedIn.value ? { name: 'me' } : undefined
     if (!session.signedIn.value) return { name: 'login' }
+    if (route.meta.requiresIdentity && (!session.identity.value || session.mustChangePassword.value)) {
+      return { name: 'me' }
+    }
     if (route.meta.requiresAdmin && !session.canManageUsers.value) return { name: 'me' }
   }
 
@@ -36,7 +46,7 @@ export function createAppRouter(session: ReturnType<typeof createAuthSession>) {
     if (redirect) return { ...redirect, replace: true }
   })
 
-  watch([session.signedIn, session.canManageUsers], /** 会话变化时让当前地址重新匹配权限。 */ () => {
+  watch([session.signedIn, session.canManageUsers, session.identity, session.mustChangePassword], /** 会话变化时让当前地址重新匹配权限。 */ () => {
     const redirect = redirectFor(router.currentRoute.value)
     if (redirect) void router.replace(redirect)
   })
