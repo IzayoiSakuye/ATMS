@@ -164,13 +164,13 @@
 | `title`       | VARCHAR(128) | 考勤标题    |
 | `description` | VARCHAR(512) | 考勤描述，可空 |
 | `created_by`  | BIGINT       | FK，发起人  |
-| `start_at`    | DATETIME     | 签到开始时间  |
-| `late_at`     | DATETIME     | 迟到时间，可选 |
-| `end_at` | DATETIME | 签到截止时间 |
+| `start_at`    | DATETIME(3)  | 签到开始时间  |
+| `late_at`     | DATETIME(3)  | 迟到时间，可选 |
+| `end_at` | DATETIME(3) | 签到截止时间 |
 | `closed_at` | DATETIME(3) | 提前关闭时间与签到截止时间中的较早者，未结案时为空 |
 | `status`      | VARCHAR(32)  | 场次状态    |
-| `created_at`  | DATETIME     | 创建时间    |
-| `updated_at`  | DATETIME     | 更新时间    |
+| `created_at`  | DATETIME(3)  | 创建时间    |
+| `updated_at`  | DATETIME(3)  | 更新时间    |
 
 - status使用枚举：SCHEDULED、ACTIVE、CLOSED、CANCELLED
 
@@ -200,15 +200,32 @@ CHECK (
 | `user_id`      | BIGINT       | FK，用户ID   |
 | `session_id`   | BIGINT       | FK，考勤场次ID |
 | `status`       | VARCHAR(32)  | 考勤状态      |
-| `check_in_at`  | DATETIME     | 实际签到时间，可空 |
-| `created_at`   | DATETIME     | 创建时间      |
-| `updated_at`   | DATETIME     | 更新时间      |
+| `check_in_at`  | DATETIME(3)  | 实际签到时间，可空 |
+| `created_at`   | DATETIME(3)  | 创建时间      |
+| `updated_at`   | DATETIME(3)  | 更新时间      |
 
 - 考勤状态使用枚举设计：PENDING、PRESENT、LATE、ABSENT、LEAVE
 
 - 约束UNIQUE(session_id, user_id)
 
 - 索引INDEX idx_attendance_user_session(user_id, session_id)
+
+# attendance_record_correction 考勤修正审计表
+
+Flyway V2（`src/main/resources/db/migration/V2__create_attendance.sql`）采用独立表逐笔保存管理员修正操作。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | BIGINT | PK，自增审计记录 ID |
+| `record_id` | BIGINT | FK，关联 `attendance_records.id`，被修正的考勤记录 |
+| `operator_id` | BIGINT | FK，关联 `user.id`，执行本次修正的已认证管理员 |
+| `corrected_at` | DATETIME(3) | 服务端记录的本次修正时间，毫秒精度 |
+| `reason` | VARCHAR(512) | 本次修正原因，必填，1～512 字符 |
+
+- 上述字段均非空。每次成功修正在同一事务内更新考勤记录并新增一笔审计，保留操作人、时间和原因；该表不保存修正前后状态快照，也不对 `record_id` 设置唯一约束，同一记录可有多笔修正审计。
+- V2 中 `attendance_session`、`attendance_records`、`attendance_leave` 和本表的日期时间字段均为 `DATETIME(3)`，实际采用毫秒精度；`attendance_leave.leave_date` 仍为 `DATE`。服务端按 UTC 保存日期时间，请假及场次日期匹配按上海时区解释。
+
+<!-- 请假登记仍独立保存在 attendance_leave；修正考勤结果不修改或删除按日请假登记，修正原因也不替代请假理由。 -->
 
 # attendance_leave 按日请假登记表
 
