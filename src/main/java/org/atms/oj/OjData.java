@@ -18,7 +18,7 @@ final class OjData {
     private OjData() {}
 
     /** 已开放的平台。 */
-    enum Platform { CODEFORCES }
+    enum Platform { CODEFORCES, LUOGU, NOWCODER, ATCODER, LEETCODE, HUTOJ, QOJ, OTHER }
 
     /** 最新同步任务的持久化状态。 */
     enum SyncStatus { PENDING, RUNNING, SUCCESS, FAILED }

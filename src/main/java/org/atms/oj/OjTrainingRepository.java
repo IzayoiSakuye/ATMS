@@ -80,7 +80,7 @@ class OjTrainingRepository {
         batch("""
                 DELETE FROM oj_contests
                 WHERE oj_account_id = ? AND contest_id = ? AND participant_type = 'OFFICIAL'
-                  AND contest_start_at IS NULL
+                  AND source = 'AUTO' AND contest_start_at IS NULL
                 """, outsideContestIds, contestId -> new Object[]{accountId, contestId});
     }
 
@@ -88,7 +88,7 @@ class OjTrainingRepository {
     boolean hasUndatedContests(long accountId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM oj_contests
-                               WHERE oj_account_id = ? AND contest_start_at IS NULL)
+                               WHERE oj_account_id = ? AND source = 'AUTO' AND contest_start_at IS NULL)
                 """, Boolean.class, accountId));
     }
 
@@ -108,7 +108,7 @@ class OjTrainingRepository {
         return jdbc.query("""
                 SELECT contest_id, contest_start_at, updated_at, new_rating FROM oj_contests
                 WHERE oj_account_id = ? AND contest_start_at >= ? AND contest_start_at < ?
-                  AND updated_at < ? AND new_rating IS NOT NULL
+                  AND source = 'AUTO' AND updated_at < ? AND new_rating IS NOT NULL
                 """, (rs, row) -> new RatingPoint(rs.getString("contest_id"),
                 rs.getObject("contest_start_at", LocalDateTime.class), rs.getObject("updated_at", LocalDateTime.class),
                 rs.getInt("new_rating")), accountId, from, until, until);
@@ -119,8 +119,9 @@ class OjTrainingRepository {
         batch("""
                 INSERT INTO oj_statistic
                     (oj_account_id, statistic_date, total_solved, total_submissions, rating,
-                     difficulty_distribution, source, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'AUTO', ?) AS incoming
+                     difficulty_distribution, source, updated_at, daily_solved, daily_submissions, daily_rating,
+                     daily_source, daily_updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'AUTO', ?, ?, ?, ?, ?, ?) AS incoming
                 ON DUPLICATE KEY UPDATE
                     updated_at = IF(oj_statistic.total_solved <=> incoming.total_solved
                                     AND oj_statistic.total_submissions <=> incoming.total_submissions
@@ -128,9 +129,29 @@ class OjTrainingRepository {
                                     AND oj_statistic.difficulty_distribution <=> incoming.difficulty_distribution,
                                     oj_statistic.updated_at, incoming.updated_at),
                     total_solved = incoming.total_solved, total_submissions = incoming.total_submissions,
-                    rating = incoming.rating, difficulty_distribution = incoming.difficulty_distribution
+                    rating = incoming.rating, difficulty_distribution = incoming.difficulty_distribution,
+                    source = incoming.source,
+                    daily_updated_at = CASE
+                        WHEN oj_statistic.daily_source = 'MANUAL' OR incoming.daily_source IS NULL
+                            THEN oj_statistic.daily_updated_at
+                        WHEN oj_statistic.daily_source = 'AUTO'
+                            AND oj_statistic.daily_solved <=> incoming.daily_solved
+                            AND oj_statistic.daily_submissions <=> incoming.daily_submissions
+                            AND oj_statistic.daily_rating <=> incoming.daily_rating
+                            THEN oj_statistic.daily_updated_at
+                        ELSE incoming.daily_updated_at END,
+                    daily_solved = IF(oj_statistic.daily_source = 'MANUAL' OR incoming.daily_source IS NULL,
+                                      oj_statistic.daily_solved, incoming.daily_solved),
+                    daily_submissions = IF(oj_statistic.daily_source = 'MANUAL' OR incoming.daily_source IS NULL,
+                                            oj_statistic.daily_submissions, incoming.daily_submissions),
+                    daily_rating = IF(oj_statistic.daily_source = 'MANUAL' OR incoming.daily_source IS NULL,
+                                      oj_statistic.daily_rating, incoming.daily_rating),
+                    daily_source = IF(oj_statistic.daily_source = 'MANUAL' OR incoming.daily_source IS NULL,
+                                      oj_statistic.daily_source, incoming.daily_source)
                 """, snapshots, item -> new Object[]{accountId, item.date(), item.solved(), item.submissions(),
-                item.rating(), item.difficulty() == null ? null : json.writeValueAsString(item.difficulty()), now});
+                item.rating(), item.difficulty() == null ? null : json.writeValueAsString(item.difficulty()), now,
+                item.dailySolved(), item.dailySubmissions(), item.dailyRating(),
+                item.dailySubmissions() == null ? null : "AUTO", item.dailySubmissions() == null ? null : now});
     }
 
     /** 将批量参数分块，避免将大窗口的数据同时编码为 JDBC 参数。 */
@@ -146,7 +167,7 @@ class OjTrainingRepository {
         return jdbc.query("""
                 SELECT s.*, a.platform
                 FROM oj_account a JOIN oj_statistic s ON s.oj_account_id = a.id
-                WHERE a.active_user_id = ? AND a.platform = ?
+                WHERE a.active_user_id = ? AND a.platform = ? AND s.source IS NOT NULL
                 ORDER BY s.statistic_date DESC
                 LIMIT 1
                 """, this::snapshot, userId, platform.name()).stream().findFirst();
@@ -178,5 +199,5 @@ class OjTrainingRepository {
 
     /** 按已结束业务日期写入的累计数据。 */
     record DailyTotals(LocalDate date, Integer solved, int submissions, Integer rating,
-                       Map<String, Integer> difficulty) {}
+                       Map<String, Integer> difficulty, Integer dailySolved, Integer dailySubmissions, Integer dailyRating) {}
 }

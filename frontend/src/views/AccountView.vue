@@ -5,6 +5,8 @@ import { isPasswordInputValid } from '../api/auth.ts'
 import { useAuthSession } from '../composables/useAuthSession.ts'
 import { roleLabels, statusLabels } from './identityLabels.ts'
 import CodeforcesPanel from './oj/CodeforcesPanel.vue'
+import ContestReportsPanel from './oj/ContestReportsPanel.vue'
+import DailyReportsPanel from './oj/DailyReportsPanel.vue'
 
 const {
   identity, busy, mustChangePassword, canManageUsers, retryIdentity, updatePassword, signOut, clearFeedback,
@@ -64,9 +66,11 @@ function submitPassword() {
     <h2 id="records-heading">个人记录</h2>
     <dl class="identity">
       <dt>出勤</dt><dd><RouterLink :to="{ name: 'attendance' }" @click="clearFeedback">我的考勤</RouterLink></dd>
-      <dt>比赛</dt><dd>暂无比赛数据</dd>
     </dl>
-    <CodeforcesPanel :key="identity.id" :user-id="identity.id" />
+    <CodeforcesPanel :key="identity.id" :user-id="identity.id" v-slot="{ binding, refreshBinding }">
+      <DailyReportsPanel :user-id="identity.id" :binding="binding" @refresh-binding="refreshBinding" />
+    </CodeforcesPanel>
+    <ContestReportsPanel :key="identity.id" />
   </section>
 
   <section v-if="changingPassword || mustChangePassword" aria-labelledby="password-heading">
