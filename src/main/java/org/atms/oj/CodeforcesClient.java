@@ -1,6 +1,7 @@
 package org.atms.oj;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.time.Duration;
@@ -30,6 +31,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -61,12 +64,21 @@ class CodeforcesClient {
 
     /** 请求指定 API 方法，对瞬时故障最多再尝试一次。 */
     JsonNode result(String method, Map<String, ?> parameters) {
+        return result(method, parameters, false);
+    }
+
+    /** 公开比赛榜单只允许传入 contestId。 */
+    JsonNode contestStandings(String contestId) {
+        return result("contest.standings", Map.of("contestId", contestId), true);
+    }
+
+    private JsonNode result(String method, Map<String, ?> parameters, boolean standings) {
         var builder = UriComponentsBuilder.fromUriString(ROOT + method);
         parameters.forEach((name, value) -> builder.queryParam(name, "{" + name + "}"));
         URI uri = builder.encode().buildAndExpand(parameters).toUri();
 
         try {
-            return attempt(uri);
+            return attempt(uri, standings);
         } catch (OjError.Failure error) {
             if (error.error != OjError.OJ_API_TIMEOUT && error.error != OjError.OJ_API_ERROR
                     && error.error != OjError.OJ_RATE_LIMITED) {
@@ -76,19 +88,19 @@ class CodeforcesClient {
                 throw error;
             }
             pause(Duration.ofMillis(ThreadLocalRandom.current().nextLong(250, 751)));
-            return attempt(uri);
+            return attempt(uri, standings);
         }
     }
 
     /** 只在发送通道有容量时接收请求，HTTP 响应无需等待整个上游冷却。 */
-    private JsonNode attempt(URI uri) {
+    private JsonNode attempt(URI uri, boolean standings) {
         try {
             if (!local.tryAcquire(10, TimeUnit.SECONDS)) {
                 throw OjError.OJ_RATE_LIMITED.failure();
             }
             var response = new CompletableFuture<JsonNode>();
             try {
-                sender.execute(() -> send(uri, response));
+                sender.execute(() -> send(uri, standings, response));
             } catch (RejectedExecutionException closed) {
                 local.release();
                 throw OjError.OJ_API_ERROR.failure();
@@ -108,10 +120,10 @@ class CodeforcesClient {
     }
 
     /** 在发送线程上持有 MySQL 命名锁，所有实例共用上游额度。 */
-    private void send(URI uri, CompletableFuture<JsonNode> response) {
+    private void send(URI uri, boolean standings, CompletableFuture<JsonNode> response) {
         try {
             locks.run("codeforces-http", 5, () -> {
-                exchange(uri, response);
+                exchange(uri, standings, response);
                 return null;
             }, () -> {
                 response.completeExceptionally(OjError.OJ_RATE_LIMITED.failure());
@@ -125,7 +137,7 @@ class CodeforcesClient {
     }
 
     /** 返回业务结果后仍维持全局请求间隔或上游指定的冷却。 */
-    private void exchange(URI uri, CompletableFuture<JsonNode> result) {
+    private void exchange(URI uri, boolean standings, CompletableFuture<JsonNode> result) {
         Duration cooldown = MIN_INTERVAL;
         try {
             JsonNode decoded = http.get().uri(uri).exchange((request, response) -> {
@@ -137,7 +149,8 @@ class CodeforcesClient {
                 if (status >= 500 || status < 200 || status >= 400) {
                     throw OjError.OJ_API_ERROR.failure();
                 }
-                return decode(status, json.readTree(response.getBody()), retryAfter);
+                JsonNode body = standings ? readStandings(response.getBody()) : json.readTree(response.getBody());
+                return decode(status, body, retryAfter, standings);
             });
             result.complete(decoded);
         } catch (OjError.Failure ex) {
@@ -158,14 +171,54 @@ class CodeforcesClient {
         }
     }
 
+    /** 流式跳过完整榜单的选手行，只保留比赛及题目元数据。 */
+    private JsonNode readStandings(InputStream body) {
+        var reader = json.reader().without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+        try (var parser = json.createParser(body)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                throw OjError.OJ_INVALID_RESPONSE.failure();
+            }
+            var response = json.createObjectNode();
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                String field = parser.currentName();
+                parser.nextToken();
+                if ("status".equals(field) || "comment".equals(field)) {
+                    response.set(field, reader.readTree(parser));
+                } else if ("result".equals(field) && parser.currentToken() == JsonToken.START_OBJECT) {
+                    var metadata = response.putObject(field);
+                    while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                        String property = parser.currentName();
+                        parser.nextToken();
+                        if ("contest".equals(property) || "problems".equals(property)) {
+                            metadata.set(property, reader.readTree(parser));
+                            if ("OK".equals(response.path("status").stringValue())
+                                    && metadata.has("contest") && metadata.has("problems")) {
+                                return response;
+                            }
+                        } else {
+                            parser.skipChildren();
+                        }
+                    }
+                } else {
+                    parser.skipChildren();
+                }
+            }
+            if (parser.currentToken() != JsonToken.END_OBJECT || parser.nextToken() != null) {
+                throw OjError.OJ_INVALID_RESPONSE.failure();
+            }
+            return response;
+        }
+    }
+
     /** 区分上游明确拒绝、明确查无账号以及结构异常。 */
-    private JsonNode decode(int status, JsonNode body, Long retryAfter) {
+    private JsonNode decode(int status, JsonNode body, Long retryAfter, boolean standings) {
         if (body == null || !body.isObject()) {
             throw OjError.OJ_INVALID_RESPONSE.failure();
         }
         String state = body.path("status").stringValue();
-        if ("OK".equals(state) && status < 300 && body.path("result").isArray()) {
-            return body.path("result");
+        JsonNode result = body.path("result");
+        if ("OK".equals(state) && status < 300 && (standings ? result.isObject() : result.isArray())) {
+            return result;
         }
         if ("FAILED".equals(state)) {
             String reason = body.path("comment").stringValue();
