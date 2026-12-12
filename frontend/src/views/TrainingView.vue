@@ -4,6 +4,7 @@ import { useAuthSession } from '../composables/useAuthSession.ts'
 import RankingPanel from './training/RankingPanel.vue'
 import RecentContests from './training/RecentContests.vue'
 import TodayTraining from './training/TodayTraining.vue'
+import TrendsPanel from './training/TrendsPanel.vue'
 import { useTrainingRequest } from './training/useTrainingRequest.ts'
 
 const { identity } = useAuthSession()
@@ -30,5 +31,6 @@ const { data, loading, error, reload } = useTrainingRequest(() => identity.value
   <section aria-labelledby="team-training-heading">
     <h2 id="team-training-heading">全组对比</h2>
     <RankingPanel />
+    <TrendsPanel />
   </section>
 </template>
