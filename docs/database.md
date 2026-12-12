@@ -218,9 +218,11 @@ CHECK (
 
 按日请假登记及其理由独立保存在 `attendance_leave`。修正考勤时只更新考勤记录。
 
-## 考勤修正数据迁移
+## 考勤表初始化
 
-[Flyway V2](../src/main/resources/db/migration/V2__create_attendance.sql) 保留为历史迁移，曾创建独立的 `attendance_record_correction` 表。已有 V2 数据库由 [Flyway V3](../src/main/resources/db/migration/V3__move_attendance_correction_to_records.sql) 升级。V3 先为主表添加三项可空字段，再按考勤记录取 `corrected_at` 最新的一笔，同毫秒取较大的历史审计 ID。迁移将该笔的操作人、修正时间、原因回填到主表，保留主表原有 `updated_at`，最后移除独立表。
+Flyway 在空库中依次执行 V1 和 V2。已执行 V1 的账号库从 V2 开始应用考勤迁移。[Flyway V1](../src/main/resources/db/migration/V1__create_user.sql) · [Flyway V2](../src/main/resources/db/migration/V2__create_attendance.sql)
+
+V2 直接创建 `attendance_session`、`attendance_records` 和 `attendance_leave`。其中 `attendance_records` 在建表时包含 `corrected_by`、`corrected_at` 和 `correction_reason` 三个可空字段，`corrected_by` 通过外键关联 `user.id`。
 
 # attendance_leave 按日请假登记表
 
