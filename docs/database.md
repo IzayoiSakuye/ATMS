@@ -47,7 +47,7 @@
 
 # oj_account OJ账号表
 
-FR-07 使用 Flyway `V4__add_oj_reports.sql` 扩展 `oj_account`、`oj_statistic` 和 `oj_contests`，再由 `V5__add_oj_daily_refresh_request.sql` 增加主动获取标记。V1–V3 保留。
+OJ 日报、比赛补录与指定日主动获取使用 Flyway `V4__add_oj_reports.sql` 扩展 `oj_account`、`oj_statistic` 和 `oj_contests`，再由 `V5__add_oj_daily_refresh_request.sql` 增加主动获取标记。V1–V3 保留。
 
 | 字段                   | 类型           | 说明               |
 | -------------------- | ------------ | ---------------- |

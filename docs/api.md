@@ -736,7 +736,7 @@ Codeforces 响应成功时读取 `result`。处理限流时识别上游 `FAILED`
 
 #### 业务规则
 
-1. 平台发现列表只返回 `CODEFORCES`，用于发现绑定和自动同步能力。`STATISTIC` 由系统本地聚合，`CONTEST` 对应 Rated 比赛记录，`RATING` 对应 Rating 历史。日报和比赛补录使用[填报平台枚举](#fr-07-本人-oj-填报约定)。
+1. 平台发现列表只返回 `CODEFORCES`，用于发现绑定和自动同步能力。`STATISTIC` 由系统本地聚合，`CONTEST` 对应 Rated 比赛记录，`RATING` 对应 Rating 历史。日报和比赛补录使用[填报平台枚举](#本人-oj-填报约定)。
 2. 账号预览为 P1 可选入口。绑定仍使用 `PROFILE` 能力核验账号。
 
 #### 错误响应（额外）
@@ -1113,7 +1113,7 @@ Path: account_id。
 
 ### 每日快照与区间
 
-本节保留历史训练查询的目标契约。FR-07 后端基线已提供下文的日终累计 `latest` 和本人日报接口。统计区间、历史提交、过题及原比赛列表和详情仍按待接入接口描述。
+本节保留历史训练查询的目标契约。OJ 日报与比赛补录的后端基线已提供下文的日终累计 `latest` 和本人日报接口。统计区间、历史提交、过题及原比赛列表和详情仍按待接入接口描述。
 
 - 统计时区为 `Asia/Shanghai`，周从周一开始，月按自然月。日期使用左闭右开区间。当前未结束日不发布日终快照。查询当前周/月时，前端将统计结束日期截到已成功覆盖的日期边界，并标明实际截止时间。
 - 快照截至 `statistic_date` 次日零点。累计过题和累计提交只反映该绑定已覆盖的数据。快照 Rating 使用截点前最后一场可归属且已结算比赛的 `new_rating`，以比赛开始时间排序。无可用基准时返回 `null`。
@@ -1393,7 +1393,7 @@ Path: account_id；Query: start_date、end_date、difficulty、tag、page、page
 | 404  | `OJ_ACCOUNT_NOT_FOUND` | 本地 OJ 账号不存在   |
 | 400  | `INVALID_DATE_RANGE`   | 日期区间非法或超过允许范围 |
 
-### FR-07 本人 OJ 填报约定
+### 本人 OJ 填报约定
 
 日报和比赛补录的 `platform` 采用以下区分大小写的枚举。
 
@@ -1694,7 +1694,7 @@ Path: platform、contest_id（外部字符串标识）；Query: participant_type
 
 ### GET /api/v1/oj-reports/contests
 
-HTTP 200。使用[本人填报筛选项](#fr-07-本人-oj-填报约定)，日期匹配 `contest_date`。只返回本人的 `MANUAL` 比赛补录，按比赛日期降序、同日按内部记录 ID 降序。
+HTTP 200。使用[本人填报筛选项](#本人-oj-填报约定)，日期匹配 `contest_date`。只返回本人的 `MANUAL` 比赛补录，按比赛日期降序、同日按内部记录 ID 降序。
 
 #### Response（data）
 
