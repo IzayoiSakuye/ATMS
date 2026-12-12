@@ -45,8 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class TrainingAnalyticsService {
     private static final Comparator<Daily> DAILY_PRECEDENCE = comparing((Daily row) -> row.source() != null)
-            .thenComparing(Daily::updatedAt, Comparator.nullsFirst(Comparator.<Instant>naturalOrder()))
             .thenComparing(row -> row.source() == Source.MANUAL)
+            .thenComparing(Daily::updatedAt, Comparator.nullsFirst(Comparator.<Instant>naturalOrder()))
             .thenComparingLong(row -> Long.parseLong(row.accountId()));
 
     private final TrainingAnalyticsRepository training;
@@ -168,7 +168,7 @@ class TrainingAnalyticsService {
     }
 
     private Map<LocalDate, Day> daily(Member member, LocalDate from, LocalDate to) {
-        // 复用日报的生效来源与 V3 整日覆盖判定。只在内部用用户名识别同平台同账号的重叠日报。
+        // 指定日主动刷新会在发布时处理同账号的旧手填，仍存在的手填优先于普通同步。
         var distinct = new HashMap<DailyIdentity, Daily>();
         for (Daily row : reports.daily(member.id(), null, null, from, to)) {
             String identifier = row.platform() == Platform.CODEFORCES

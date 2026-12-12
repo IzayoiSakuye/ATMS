@@ -170,10 +170,9 @@ class OjReportService {
     private ReportAccount reportAccount(Session actor, String platformValue, String usernameValue) {
         Platform platform = OjInput.reportPlatform(platformValue);
         String username = OjInput.identifier(usernameValue);
-        ReportAccount account = reports.lockVerified(actor.userId(), platform, username)
-                .orElseGet(() -> reports.lockOrCreateManual(actor.userId(), platform, username, now()));
         requireActive(actor);
-        return account;
+        return reports.lockVerified(actor.userId(), platform, username)
+                .orElseGet(() -> reports.lockOrCreateManual(actor.userId(), platform, username, now()));
     }
 
     /** 写入前复查成员仍为 ACTIVE，并在事务内保持该状态。 */

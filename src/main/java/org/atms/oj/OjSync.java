@@ -291,7 +291,7 @@ class OjSync {
             if (selected == null || selected.dailySubmissions() == null) {
                 throw OjError.DAILY_COVERAGE_INCOMPLETE.failure();
             }
-            reports.publishRefresh(account.id(), job.refresh(), result.refreshCounts().submissions(),
+            reports.publishRefresh(account, result.profile().handle(), job.refresh(), result.refreshCounts().submissions(),
                     result.refreshCounts().solved(), selected.dailyRating(), publicationTime);
         }
 
