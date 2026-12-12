@@ -91,10 +91,8 @@
 | UserStatus       | ACTIVE, DISABLED, RETIRED                                                                                                              |
 | OjPlatform       | CODEFORCES                                                                                                                             |
 | SyncStatus       | PENDING, RUNNING, SUCCESS, FAILED                                                                                                      |
-| SyncMode | BACKFILL, INCREMENTAL |
 | BindingStatus    | ACTIVE, UNBOUND                                                                                                                        |
 | StatisticSource | AUTO |
-| SnapshotType | CAPTURED, RECONSTRUCTED |
 | Verdict          | ACCEPTED, WRONG_ANSWER, TIME_LIMIT_EXCEEDED, MEMORY_LIMIT_EXCEEDED, RUNTIME_ERROR, COMPILATION_ERROR, PENDING, PARTIAL, OTHER, UNKNOWN |
 | ParticipantType  | OFFICIAL, VIRTUAL, PRACTICE, OUT_OF_COMPETITION, MANAGER, OTHER, UNKNOWN                                                               |
 | ContestType      | CF, ICPC, IOI                                                                                                                          |
@@ -679,19 +677,19 @@ Path: user_id。
 | `oj_username`                   | `user.info` 返回的规范 Handle。查重按规范 Handle 忽略大小写，回显官方大小写。       |
 | `oj_user_id`                    | Codeforces `User` 无独立账号 ID，固定为 `null`。                     |
 | `current_rating` / `max_rating` | `rating` / `maxRating`，JSON 整数。缺失时为 `null`。                |
-| `rating_title` / `avatar_url`   | `rank` / `avatar`。前者是 Rating 称号，后者是头像 URL。缺失时为 `null`。     |
+| `rating_title`                  | `user.info` 返回的 `rank`，表示 Rating 称号。缺失时为 `null`。 |
 | `history_complete`              | 最近一次成功发布是否完整覆盖该次目标提交窗口。初始为 `false`。查询区间完整性须结合覆盖时间和数据缺口判定。 |
-| `last_synced_at`                | 最近一次成功发布该账号同步结果的时间。首次成功前为 `null`。                          |
+| `updated_at`                    | 本地绑定记录的更新时间，对应 `oj_account.updated_at`。绑定资料或同步状态变更时均可更新，不能据此判断最近一次成功同步时间。 |
 
 预览和绑定使用 `user.info` 验证公开 Handle，可通过 `checkHistoricHandles=true` 查找曾用 Handle。后续读取以核验后的官方 Handle 为准。系统无需用户提供 Codeforces 密码、Cookie 或 API 密钥。见 [Codeforces 用户接口](https://codeforces.com/apiHelp/methods) 和 [User 对象](https://codeforces.com/apiHelp/objects)。
 
 ### 30 日回填与每日同步
 
 1. 首次绑定在事务提交后入队，回填上海时区最近 30 个已结束自然日。仅成员在该平台及外部账号均无历史绑定时可回填绑定前数据。重绑从新绑定生效时刻开始归集，旧账号记录保留原归属。已经解绑的绑定不再发布新结果。
-2. 每天零点后运行一次定时同步，管理者手动触发沿用同一流程。每个有效绑定最多有一个待执行或运行任务。首次使用 `BACKFILL`，日常使用 `INCREMENTAL`，发现缺口时在 30 日范围内补齐。已发布的较早记录保留。
+2. 每天零点后运行一次定时同步，管理者手动触发沿用同一流程。每个有效绑定最多有一个待执行或运行任务。日常同步按已验证的覆盖范围增量更新，发现缺口时在 30 日范围内补齐。已发布的较早记录保留。
 3. 用 `user.info` 刷新资料，`user.status` 从最新页开始取提交并按时间筛选，扫描到已验证的重叠边界、目标窗口起点或上游空页。分页保留可校验的重叠，按 `(oj_account_id, submission_id)` 去重，并复查同步重叠范围内的未终判提交。无法验证接续时，本次受影响区间标记为覆盖不足。
 4. 从 `user.rating` 拉取 Rating 变化，在本地保留该绑定归集范围内的比赛记录。使用共享缓存补充比赛元数据。无开赛时间的记录可展示为时间未知，但确认归属区间前不计入日期统计及曲线。
-5. 提交、Rating 历史、覆盖范围和日终快照在同一次成功同步发布，之后才推进成功边界和 `last_synced_at`。失败时保留上一次成功发布的数据。发布前复核账号身份、绑定有效性和用户状态。查询只读取本地已发布数据。
+5. 提交、Rating 历史、覆盖范围和日终快照在同一次成功同步发布，之后才推进成功边界。失败时保留上一次成功发布的数据及覆盖范围。发布前复核账号身份、绑定有效性和用户状态。查询只读取本地已发布数据。
 
 ### 上游限流与失败
 
@@ -766,8 +764,7 @@ Path: platform；Query: identifier（1–128 字符）。
     "oj_user_id": null,
     "current_rating": 1500,
     "max_rating": 1570,
-    "rating_title": "specialist",
-    "avatar_url": "https://example.com/codeforces-avatar.png"
+    "rating_title": "specialist"
 }
 ```
 
@@ -820,11 +817,9 @@ Path: user_id。
     "current_rating": 1500,
     "max_rating": 1570,
     "rating_title": "specialist",
-    "avatar_url": "https://example.com/codeforces-avatar.png",
     "binding_status": "ACTIVE",
     "sync_status": "PENDING",
     "history_complete": false,
-    "last_synced_at": null,
     "created_at": "2026-12-01T10:00:00+08:00",
     "updated_at": "2026-12-01T10:00:00+08:00"
 }
@@ -879,11 +874,9 @@ Path: user_id；Query: include_unbound（boolean，默认 false）。
         "current_rating": 1500,
         "max_rating": 1570,
         "rating_title": "specialist",
-        "avatar_url": "https://example.com/codeforces-avatar.png",
         "binding_status": "ACTIVE",
         "sync_status": "SUCCESS",
         "history_complete": true,
-        "last_synced_at": "2026-12-03T00:05:00+08:00",
         "created_at": "2026-12-01T10:00:00+08:00",
         "updated_at": "2026-12-03T00:05:00+08:00"
     }
@@ -933,11 +926,9 @@ Path: account_id。
     "current_rating": 1500,
     "max_rating": 1570,
     "rating_title": "specialist",
-    "avatar_url": "https://example.com/codeforces-avatar.png",
     "binding_status": "ACTIVE",
     "sync_status": "SUCCESS",
     "history_complete": true,
-    "last_synced_at": "2026-12-03T00:05:00+08:00",
     "created_at": "2026-12-01T10:00:00+08:00",
     "updated_at": "2026-12-03T00:05:00+08:00"
 }
@@ -1015,7 +1006,7 @@ Path: account_id；无请求体。
 
 #### 业务规则
 
-1. 后台任务被接受后返回 HTTP 202。服务端按覆盖范围选择 `BACKFILL` 或 `INCREMENTAL`，与每日任务使用同一账号互斥和上游限流规则。
+1. 后台任务被接受后返回 HTTP 202。服务端按覆盖范围确定同步窗口，与每日任务使用同一账号互斥和上游限流规则。
 2. 同一账号有 `PENDING` 或 `RUNNING` 任务时返回 HTTP 409 `SYNC_IN_PROGRESS`。客户端触发过于频繁时按全局规范返回 HTTP 429 `RATE_LIMITED`。
 3. 异步成功、失败及历史覆盖通过 `GET /api/v1/oj-accounts/{account_id}/sync-status` 查询。
 
@@ -1046,9 +1037,8 @@ Path: account_id。
 {
     "account_id": "2001",
     "sync_status": "FAILED",
-    "sync_mode": "INCREMENTAL",
     "history_complete": true,
-    "last_synced_at": "2026-12-03T00:05:00+08:00",
+    "updated_at": "2026-12-03T00:15:00+08:00",
     "submission_covered_from": "2026-11-03T00:00:00+08:00",
     "submission_covered_until": "2026-12-03T00:00:00+08:00",
     "rating_covered_from": "2026-11-03T00:00:00+08:00",
@@ -1060,7 +1050,7 @@ Path: account_id。
 
 #### 业务规则
 
-1. 已授权的状态查询固定返回 HTTP 200。`sync_status` 表示最新任务状态，`sync_mode` 在任务模式未确定时为 `null`。`last_synced_at` 始终是最近一次成功发布时间。
+1. 已授权的状态查询固定返回 HTTP 200。`sync_status` 表示最新任务状态。`updated_at` 取绑定记录的更新时间，任务状态或绑定资料变化时均可更新。
 2. 最近任务为 `FAILED` 时返回业务错误码与经过处理的说明，其余状态下 `last_error_code` 和 `last_error_message` 为 `null`。异步上游失败不会更改此前的 HTTP 202。
 3. `history_complete` 表示最近一次成功发布的目标提交窗口已验证完整。状态响应另含 `submission_covered_from`、`submission_covered_until`、`rating_covered_from`、`rating_covered_until`，均可空。提交与 Rating 覆盖分别判断。
 
@@ -1124,7 +1114,7 @@ Path: account_id。
 
 - 统计时区为 `Asia/Shanghai`，周从周一开始，月按自然月。日期使用左闭右开区间。当前未结束日不发布日终快照。查询当前周/月时，前端将统计结束日期截到已成功覆盖的日期边界，并标明实际截止时间。
 - 快照截至 `statistic_date` 次日零点。累计过题和累计提交只反映该绑定已覆盖的数据。快照 Rating 使用截点前最后一场可归属且已结算比赛的 `new_rating`，以比赛开始时间排序。无可用基准时返回 `null`。
-- `source=AUTO`。`snapshot_type=CAPTURED` 表示当日采集的快照。`RECONSTRUCTED` 表示后续回填或重算。`updated_at` 是实际写入时间。
+- `source=AUTO`。`updated_at` 是快照实际写入时间。
 - 兼容字段名 `solved_change` 表示查询区间内 AC 的不同题目数，从提交明细按稳定题目标识去重。`submission_change` 表示区间内不同提交 ID 数。按成员汇总时，仅取符合其绑定归属的提交，并在成员、平台和周期内跨绑定去重。
 - `data_complete` 表示请求区间所需数据覆盖可确认。无法核实覆盖时受影响字段返回 `null`，界面显示数据不足。已验证范围内确实零提交时返回 0。缺少 Rating 基准时，Rating 变化返回 `null`，提交指标仍可正常返回。
 
@@ -1173,7 +1163,6 @@ Path: user_id。Query: start_date、end_date（同时提供或同时省略）；
                         "unknown": 200
                     },
                     "source": "AUTO",
-                    "snapshot_type": "CAPTURED",
                     "data_complete": true,
                     "updated_at": "2026-12-03T00:05:00+08:00"
                 }
@@ -1229,7 +1218,6 @@ Path: user_id；Query: platform（可选）。
                 "unknown": 200
             },
             "source": "AUTO",
-            "snapshot_type": "CAPTURED",
             "data_complete": true,
             "updated_at": "2026-12-03T00:05:00+08:00",
             "account_id": "2001",
@@ -1282,7 +1270,6 @@ Path: account_id；Query: start_date、end_date（遵循全局日期规范）。
             "unknown": 200
         },
         "source": "AUTO",
-        "snapshot_type": "CAPTURED",
         "data_complete": true,
         "updated_at": "2026-12-03T00:05:00+08:00"
     }
@@ -1291,8 +1278,8 @@ Path: account_id；Query: start_date、end_date（遵循全局日期规范）。
 
 #### 业务规则
 
-1. 返回已结束日期的已发布快照，按日期升序，包含采集快照和历史重建快照。无快照的日期不返回记录，调用方可用 `statistic_date` 识别缺口。
-2. 使用 `snapshot_type` 识别来源细分，使用 `data_complete` 判断该日累计统计覆盖。
+1. 返回已结束日期的已发布快照，按日期升序，也包含通过历史回填或重算生成的快照。无快照的日期不返回记录，调用方可用 `statistic_date` 识别缺口。
+2. 使用 `data_complete` 判断该日累计统计覆盖。
 
 #### 错误响应（额外）
 
@@ -2077,7 +2064,6 @@ Path: user_id；Query: start_date、end_date（可选，遵循全局日期规则
                         "unknown": 200
                     },
                     "source": "AUTO",
-                    "snapshot_type": "CAPTURED",
                     "data_complete": true,
                     "updated_at": "2026-12-03T00:05:00+08:00"
                 }
@@ -2314,7 +2300,6 @@ Path: user_id；Query: start_date、end_date（必填）。
                             "unknown": 200
                         },
                         "source": "AUTO",
-                        "snapshot_type": "CAPTURED",
                         "data_complete": true,
                         "updated_at": "2026-12-03T00:05:00+08:00"
                     }
