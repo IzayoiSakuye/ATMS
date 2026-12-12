@@ -15,6 +15,8 @@ import org.atms.oj.OjData.Platform;
 import org.atms.oj.OjData.PlatformView;
 import org.atms.oj.OjData.Queued;
 import org.atms.oj.OjData.SyncView;
+import org.atms.oj.OjReportData.Daily;
+import org.atms.oj.OjReportData.DailyInput;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -43,10 +46,12 @@ class OjController {
             "Handle", true, List.of("PROFILE", "STATISTIC", "SUBMISSION", "CONTEST", "RATING"));
 
     private final OjService service;
+    private final OjReportService reports;
 
     /** 将 HTTP 请求交给 OJ 应用服务。 */
-    OjController(OjService service) {
+    OjController(OjService service, OjReportService reports) {
         this.service = service;
+        this.reports = reports;
     }
 
     /** 向已认证用户公布当前平台及可同步的数据。 */
@@ -112,6 +117,23 @@ class OjController {
     ApiResponse<Latest> latest(@AuthenticationPrincipal Session actor, @PathVariable("user_id") String userId,
             @RequestParam(name = "platform", required = false) String platform) {
         return ApiResponse.success(service.latest(actor, id(userId), platform(platform, true)));
+    }
+
+    /** 查询本人的日练填报与已覆盖的自动日报。 */
+    @GetMapping("/oj-reports/daily")
+    ApiResponse<List<Daily>> daily(@AuthenticationPrincipal Session actor,
+            @RequestParam(name = "platform", required = false) String platform,
+            @RequestParam(name = "account_id", required = false) String accountId,
+            @RequestParam(name = "date_from", required = false) String dateFrom,
+            @RequestParam(name = "date_to", required = false) String dateTo) {
+        return ApiResponse.success(reports.daily(actor, platform == null ? null : OjInput.reportPlatform(platform),
+                accountId == null ? null : id(accountId), OjInput.reportDate(dateFrom), OjInput.reportDate(dateTo)));
+    }
+
+    /** 保存或更正本人的日练日报。 */
+    @PutMapping(path = "/oj-reports/daily", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ApiResponse<Daily> saveDaily(@AuthenticationPrincipal Session actor, @RequestBody DailyInput input) {
+        return ApiResponse.success(reports.saveDaily(actor, input));
     }
 
     /** 映射 OJ 业务异常，沿用 API 公共信封。 */

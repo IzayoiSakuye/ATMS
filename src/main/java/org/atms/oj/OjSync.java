@@ -232,7 +232,8 @@ class OjSync {
 
         training.upsertSubmissions(account.id(), result.submissions(), publicationTime);
         publishRatedContests(account.id(), result);
-        snapshots.publish(account.id(), result.from(), result.end(), publicationTime);
+        boolean ratingComplete = !training.hasUndatedContests(account.id());
+        snapshots.publish(account.id(), result.from(), result.end(), publicationTime, ratingComplete);
 
         Long latestId = account.lastSubmissionId();
         for (Submission item : result.submissions()) {
@@ -240,7 +241,6 @@ class OjSync {
                 latestId = item.id();
             }
         }
-        boolean ratingComplete = !training.hasUndatedContests(account.id());
         accounts.publish(account.id(), result.profile(), publicationTime, latestId, result.from(), result.end(),
                 ratingComplete ? result.from() : account.ratingFrom(),
                 ratingComplete ? result.end() : account.ratingUntil());
