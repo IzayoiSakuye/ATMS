@@ -15,6 +15,7 @@ import org.atms.oj.OjData.Platform;
 import org.atms.oj.OjData.PlatformView;
 import org.atms.oj.OjData.Queued;
 import org.atms.oj.OjData.SyncView;
+import org.atms.oj.OjReportData.Contest;
 import org.atms.oj.OjReportData.Daily;
 import org.atms.oj.OjReportData.DailyInput;
 import org.springframework.http.HttpHeaders;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 提供首版 OJ 绑定、同步和个人主页日终统计接口。 */
 @RestController
@@ -134,6 +136,31 @@ class OjController {
     @PutMapping(path = "/oj-reports/daily", consumes = MediaType.APPLICATION_JSON_VALUE)
     ApiResponse<Daily> saveDaily(@AuthenticationPrincipal Session actor, @RequestBody DailyInput input) {
         return ApiResponse.success(reports.saveDaily(actor, input));
+    }
+
+    /** 查询本人的比赛补录。 */
+    @GetMapping("/oj-reports/contests")
+    ApiResponse<List<Contest>> contests(@AuthenticationPrincipal Session actor,
+            @RequestParam(name = "platform", required = false) String platform,
+            @RequestParam(name = "account_id", required = false) String accountId,
+            @RequestParam(name = "date_from", required = false) String dateFrom,
+            @RequestParam(name = "date_to", required = false) String dateTo) {
+        return ApiResponse.success(reports.contests(actor, platform == null ? null : OjInput.reportPlatform(platform),
+                accountId == null ? null : id(accountId), OjInput.reportDate(dateFrom), OjInput.reportDate(dateTo)));
+    }
+
+    /** 创建本人比赛补录。 */
+    @PostMapping(path = "/oj-reports/contests", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiResponse<Contest> createContest(@AuthenticationPrincipal Session actor, @RequestBody ObjectNode input) {
+        return ApiResponse.success(reports.createContest(actor, input));
+    }
+
+    /** 按内部记录 ID 更正本人的比赛补录。 */
+    @PatchMapping(path = "/oj-reports/contests/{report_id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ApiResponse<Contest> patchContest(@AuthenticationPrincipal Session actor, @PathVariable("report_id") String reportId,
+            @RequestBody ObjectNode patch) {
+        return ApiResponse.success(reports.patchContest(actor, id(reportId), patch));
     }
 
     /** 映射 OJ 业务异常，沿用 API 公共信封。 */

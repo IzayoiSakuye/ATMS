@@ -10,31 +10,38 @@ import org.atms.auth.AuthError;
 import org.atms.auth.AuthService.Session;
 import org.atms.oj.OjAccountRepository.Member;
 import org.atms.oj.OjData.Platform;
+import org.atms.oj.OjReportData.Contest;
+import org.atms.oj.OjReportData.ContestFields;
 import org.atms.oj.OjReportData.Daily;
 import org.atms.oj.OjReportData.DailyInput;
 import org.atms.oj.OjReportData.ReportAccount;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 验证本人填报以及账号和日报的一致写入。 */
 @Service
 class OjReportService {
     private final OjAccountRepository accounts;
     private final OjReportRepository reports;
+    private final JsonMapper json;
 
     /** 复用 OJ 成员状态查询。 */
-    OjReportService(OjAccountRepository accounts, OjReportRepository reports) {
+    OjReportService(OjAccountRepository accounts, OjReportRepository reports, JsonMapper json) {
         this.accounts = accounts;
         this.reports = reports;
+        this.json = json;
     }
 
     /** 查询本人的已保存在库中的日报，V3 派生与覆盖边界使用同一读取快照。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     List<Daily> daily(Session actor, Platform platform, Long accountId, LocalDate from, LocalDate to) {
-        if (from != null && to != null && from.isAfter(to)) {
-            throw AuthError.INVALID_REQUEST.failure();
-        }
+        requireDateOrder(from, to);
         return reports.daily(actor.userId(), platform, accountId, from, to);
     }
 
@@ -50,6 +57,72 @@ class OjReportService {
         ReportAccount account = reportAccount(actor, input.platform(), input.ojUsername());
         reports.saveDaily(account.id(), date, input.dailySubmissions(), input.dailySolved(), input.rating(), now());
         return reports.daily(actor.userId(), account.platform(), account.id(), date, date).getFirst();
+    }
+
+    /** 筛选本人的比赛补录。 */
+    @Transactional(readOnly = true)
+    List<Contest> contests(Session actor, Platform platform, Long accountId, LocalDate from, LocalDate to) {
+        requireDateOrder(from, to);
+        return reports.contests(actor.userId(), platform, accountId, from, to);
+    }
+
+    /** 新增比赛补录，账号由本人、平台及 OJ 用户名解析。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    Contest createContest(Session actor, ObjectNode input) {
+        String platformValue = text(input.remove("platform"));
+        String usernameValue = text(input.remove("oj_username"));
+        ContestFields fields = contestFields(input);
+        ReportAccount account = reportAccount(actor, platformValue, usernameValue);
+        try {
+            long reportId = reports.insertContest(account.id(), fields, now());
+            return reports.contest(actor.userId(), reportId, false).orElseThrow(AuthError.INTERNAL_ERROR::failure);
+        } catch (DuplicateKeyException duplicate) {
+            throw OjError.CONTEST_ALREADY_REPORTED.failure();
+        }
+    }
+
+    /** 更正本人比赛的部分字段，显式 null 可清除选填成绩。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    Contest patchContest(Session actor, long reportId, ObjectNode patch) {
+        Contest current = reports.contest(actor.userId(), reportId, true)
+                .orElseThrow(OjError.CONTEST_REPORT_NOT_FOUND::failure);
+        requireActive(actor);
+        ObjectNode merged = json.valueToTree(current.fields());
+        merged.setAll(patch);
+        ContestFields fields = contestFields(merged);
+        if (fields.equals(current.fields())) {
+            return current;
+        }
+        try {
+            reports.updateContest(reportId, fields, now());
+            return reports.contest(actor.userId(), reportId, false).orElseThrow(AuthError.INTERNAL_ERROR::failure);
+        } catch (DuplicateKeyException duplicate) {
+            throw OjError.CONTEST_ALREADY_REPORTED.failure();
+        }
+    }
+
+    /** 校验并转换合并后的完整比赛信息。 */
+    private ContestFields contestFields(ObjectNode input) {
+        try {
+            return OjReportInput.contest(json.treeToValue(input, ContestFields.class));
+        } catch (JacksonException ex) {
+            throw AuthError.INVALID_REQUEST.failure();
+        }
+    }
+
+    /** 拒绝使用数字、对象或空值作为账号输入。 */
+    private String text(JsonNode value) {
+        if (value == null || !value.isString()) {
+            throw AuthError.INVALID_REQUEST.failure();
+        }
+        return value.asString();
+    }
+
+    /** 校验用于本人列表的日期边界顺序。 */
+    private void requireDateOrder(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw AuthError.INVALID_DATE_RANGE.failure();
+        }
     }
 
     /** 仅解析本人成员的当前填写账号，历史绑定保持原归属。 */

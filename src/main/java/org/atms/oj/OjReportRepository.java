@@ -2,25 +2,45 @@ package org.atms.oj;
 
 import static org.atms.oj.OjData.dayStart;
 import static org.atms.oj.OjData.instant;
+import static org.atms.oj.OjData.utc;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
+import java.util.Arrays;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.atms.auth.AuthError;
+import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
+import org.atms.oj.OjReportData.Contest;
+import org.atms.oj.OjReportData.ContestFields;
 import org.atms.oj.OjReportData.Coverage;
 import org.atms.oj.OjReportData.Daily;
 import org.atms.oj.OjReportData.ReportAccount;
 import org.atms.oj.OjReportData.Source;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreatorFactory;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 
 /** 以账号归属读取日报，并隔离日报字段和原日终累计字段。 */
 @Repository
 class OjReportRepository {
+    private static final String CONTESTS = """
+            SELECT c.*, a.platform, a.oj_username
+            FROM oj_account a JOIN oj_contests c ON c.oj_account_id = a.id
+            WHERE a.user_id = ? AND c.source = 'MANUAL'
+            """;
+    private static final String CONTEST_VALUES = """
+            contest_id = ?, contest_name = ?, contest_date = ?, contest_start_at = ?, contest_end_at = ?,
+            participant_type = ?, solved_count = ?, total_problems = ?, contest_rank = ?, penalty = ?,
+            score = ?, old_rating = ?, new_rating = ?, contest_url = ?, upsolved_count = ?, updated_at = ?
+            """;
+
     private final JdbcTemplate jdbc;
 
     /** 使用同一个数据源和事务。 */
@@ -84,6 +104,71 @@ class OjReportRepository {
                 """, this::dailyRow, userId, platform == null ? null : platform.name(),
                 platform == null ? null : platform.name(), accountId, accountId, from, from, to, to);
         return rows.stream().map(this::dailyView).toList();
+    }
+
+    /** 查询本人比赛补录。历史绑定的记录仍由其原成员查看。 */
+    List<Contest> contests(long userId, Platform platform, Long accountId, LocalDate from, LocalDate to) {
+        String platformName = platform == null ? null : platform.name();
+        return jdbc.query(CONTESTS + """
+                  AND (? IS NULL OR a.platform = ?) AND (? IS NULL OR a.id = ?)
+                  AND (? IS NULL OR c.contest_date >= ?) AND (? IS NULL OR c.contest_date <= ?)
+                ORDER BY c.contest_date DESC, c.id DESC
+                """, this::contestRow, userId, platformName, platformName, accountId, accountId, from, from, to, to);
+    }
+
+    /** 用成员和系统主键锁定一条手填比赛记录。 */
+    Optional<Contest> contest(long userId, long reportId, boolean lock) {
+        return jdbc.query(CONTESTS + " AND c.id = ?" + (lock ? " FOR UPDATE" : ""),
+                this::contestRow, userId, reportId).stream().findFirst();
+    }
+
+    /** 原子创建比赛补录，返回内部记录 ID。 */
+    long insertContest(long accountId, ContestFields fields, LocalDateTime time) {
+        var keys = new GeneratedKeyHolder();
+        var statement = new PreparedStatementCreatorFactory(
+                "INSERT INTO oj_contests SET " + CONTEST_VALUES + ", oj_account_id = ?, source = 'MANUAL'",
+                Types.VARCHAR, Types.VARCHAR, Types.DATE, Types.TIMESTAMP, Types.TIMESTAMP, Types.VARCHAR,
+                Types.INTEGER, Types.INTEGER, Types.INTEGER, Types.INTEGER, Types.DECIMAL, Types.INTEGER,
+                Types.INTEGER, Types.VARCHAR, Types.INTEGER, Types.TIMESTAMP, Types.BIGINT);
+        statement.setGeneratedKeysColumnNames("id");
+        jdbc.update(statement.newPreparedStatementCreator(contestValues(fields, time, accountId)), keys);
+        Number id = keys.getKey();
+        if (id == null) {
+            throw AuthError.INTERNAL_ERROR.failure();
+        }
+        return id.longValue();
+    }
+
+    /** 更新调用方在同一事务中已按本人归属锁定的记录。 */
+    void updateContest(long reportId, ContestFields fields, LocalDateTime time) {
+        jdbc.update("UPDATE oj_contests SET " + CONTEST_VALUES + " WHERE id = ? AND source = 'MANUAL'",
+                contestValues(fields, time, reportId).toArray());
+    }
+
+    /** 将相同的比赛输入映射用于创建和更正。 */
+    private List<Object> contestValues(ContestFields fields, LocalDateTime time, long id) {
+        return Arrays.asList(fields.contestId(), fields.contestName(), fields.contestDate(),
+                fields.contestStartAt() == null ? null : utc(fields.contestStartAt()),
+                fields.contestEndAt() == null ? null : utc(fields.contestEndAt()), fields.participantType().name(),
+                fields.solvedCount(), fields.totalProblems(), fields.contestRank(), fields.penalty(), fields.score(),
+                fields.oldRating(), fields.newRating(), fields.contestUrl(), fields.upsolvedCount(), time, id);
+    }
+
+    /** 转换手填比赛行，保留空值和内部记录 ID。 */
+    private Contest contestRow(ResultSet row, int number) throws SQLException {
+        ReportAccount account = reportAccount(row);
+        var fields = new ContestFields(row.getString("contest_id"), row.getString("contest_name"),
+                row.getObject("contest_date", LocalDate.class),
+                instant(row.getObject("contest_start_at", LocalDateTime.class)),
+                instant(row.getObject("contest_end_at", LocalDateTime.class)),
+                ParticipantType.valueOf(row.getString("participant_type")),
+                row.getObject("solved_count", Integer.class), row.getObject("total_problems", Integer.class),
+                row.getObject("contest_rank", Integer.class), row.getObject("penalty", Integer.class),
+                row.getBigDecimal("score"), row.getObject("old_rating", Integer.class),
+                row.getObject("new_rating", Integer.class), row.getString("contest_url"),
+                row.getObject("upsolved_count", Integer.class));
+        return new Contest(Long.toString(row.getLong("id")), Long.toString(account.id()), account.platform(),
+                account.username(), fields, Source.MANUAL, instant(row.getObject("updated_at", LocalDateTime.class)));
     }
 
     /** 读取日报和仅供 V3 记录回退使用的覆盖边界。 */

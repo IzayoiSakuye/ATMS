@@ -8,6 +8,8 @@ enum OjError {
     INVALID_IDENTIFIER(HttpStatus.BAD_REQUEST, "OJ 账号标识格式非法"),
     EXTERNAL_ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "外部 OJ 账号不存在"),
     OJ_ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "OJ 绑定不存在"),
+    CONTEST_REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "比赛补录不存在"),
+    CONTEST_ALREADY_REPORTED(HttpStatus.CONFLICT, "同账号和参赛方式已有该外部比赛的补录"),
     ACCOUNT_UNBOUND(HttpStatus.CONFLICT, "该账号已解绑"),
     OJ_ACCOUNT_ALREADY_BOUND(HttpStatus.CONFLICT, "该外部账号已被其他成员绑定"),
     PLATFORM_ALREADY_BOUND(HttpStatus.CONFLICT, "该成员已绑定本平台的其他账号"),

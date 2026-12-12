@@ -1,9 +1,12 @@
 package org.atms.oj;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
 
 /** 本人 OJ 填报的输入与生效记录。 */
@@ -30,4 +33,15 @@ final class OjReportData {
     record Daily(String accountId, Platform platform, String ojUsername, LocalDate statisticDate,
                  Integer dailySubmissions, Integer dailySolved, Integer rating,
                  Source source, Instant updatedAt, Coverage coverage) {}
+
+    /** 可填写的比赛信息。外部 ID 与官方成绩允许缺失。 */
+    record ContestFields(String contestId, String contestName, LocalDate contestDate,
+                         Instant contestStartAt, Instant contestEndAt, ParticipantType participantType,
+                         Integer solvedCount, Integer totalProblems, Integer contestRank, Integer penalty,
+                         BigDecimal score, Integer oldRating, Integer newRating, String contestUrl,
+                         Integer upsolvedCount) {}
+
+    /** 比赛补录通过系统主键访问，响应保留账号和原始成绩。 */
+    record Contest(String reportId, String accountId, Platform platform, String ojUsername,
+                   @JsonUnwrapped ContestFields fields, Source source, Instant updatedAt) {}
 }
