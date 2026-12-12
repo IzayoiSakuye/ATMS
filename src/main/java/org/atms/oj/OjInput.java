@@ -1,6 +1,8 @@
 package org.atms.oj;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.regex.Pattern;
 
 import org.atms.auth.AuthError;
@@ -15,7 +17,7 @@ final class OjInput {
 
     /** 将字符串形式的主键安全转换为有符号 BIGINT。 */
     static long id(String value) {
-        if (!ID.matcher(value).matches()) {
+        if (value == null || !ID.matcher(value).matches()) {
             throw AuthError.INVALID_REQUEST.failure();
         }
         try {
@@ -31,6 +33,31 @@ final class OjInput {
             return Platform.CODEFORCES;
         }
         throw OjError.INVALID_PLATFORM.failure();
+    }
+
+    /** 填报接受已公布的平台枚举。 */
+    static Platform reportPlatform(String value) {
+        try {
+            return Platform.valueOf(value == null ? "" : value);
+        } catch (IllegalArgumentException ex) {
+            throw OjError.INVALID_PLATFORM.failure();
+        }
+    }
+
+    /** 校验可选日期过滤值和 MySQL DATE 的年份范围。 */
+    static LocalDate reportDate(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            LocalDate date = LocalDate.parse(value);
+            if (date.getYear() >= 1000 && date.getYear() <= 9999) {
+                return date;
+            }
+        } catch (DateTimeParseException ex) {
+            throw AuthError.INVALID_REQUEST.failure();
+        }
+        throw AuthError.INVALID_REQUEST.failure();
     }
 
     /** 规范化首尾空白，保留用户输入的 Handle 大小写。 */

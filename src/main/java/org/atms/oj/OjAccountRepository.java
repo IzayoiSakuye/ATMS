@@ -37,8 +37,8 @@ class OjAccountRepository {
 
     /** 按内部 ID 查找现有绑定，必要时在写入事务内加行锁。 */
     Optional<Account> find(long id, boolean lock) {
-        return jdbc.query(ACCOUNTS + "WHERE a.id = ?" + (lock ? " FOR UPDATE" : ""), this::account, id)
-                .stream().findFirst();
+        return jdbc.query(ACCOUNTS + "WHERE a.id = ? AND a.account_kind = 'VERIFIED'"
+                + (lock ? " FOR UPDATE" : ""), this::account, id).stream().findFirst();
     }
 
     /** 读取成员拥有的有效账号。 */
@@ -57,14 +57,14 @@ class OjAccountRepository {
     List<String> otherActiveHandles(long userId, Platform platform) {
         return jdbc.queryForList("""
                 SELECT oj_username FROM oj_account
-                WHERE platform = ? AND unbound_at IS NULL AND user_id <> ?
+                WHERE platform = ? AND active_handle_key IS NOT NULL AND user_id <> ?
                 ORDER BY id
                 """, String.class, platform.name(), userId);
     }
 
     /** 按绑定时间和 ID 倒序返回可见绑定。 */
     List<Account> list(long userId, boolean includeUnbound) {
-        return jdbc.query(ACCOUNTS + "WHERE a.user_id = ? "
+        return jdbc.query(ACCOUNTS + "WHERE a.user_id = ? AND a.account_kind = 'VERIFIED' "
                 + (includeUnbound ? "" : "AND a.unbound_at IS NULL ") + "ORDER BY a.created_at DESC, a.id DESC",
                 this::account, userId);
     }
@@ -126,7 +126,7 @@ class OjAccountRepository {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM oj_account
-                    WHERE platform = ? AND id < ? AND (
+                    WHERE platform = ? AND account_kind = 'VERIFIED' AND id < ? AND (
                         user_id = ?
                         OR LOWER(oj_username) COLLATE utf8mb4_bin IN (?, ?, ?)
                         OR LOWER(identifier) COLLATE utf8mb4_bin IN (?, ?, ?)
@@ -140,7 +140,7 @@ class OjAccountRepository {
     List<String> earlierHandles(Account account) {
         return jdbc.queryForList("""
                 SELECT DISTINCT oj_username COLLATE utf8mb4_bin FROM oj_account
-                WHERE platform = ? AND id < ? AND unbound_at IS NOT NULL
+                WHERE platform = ? AND account_kind = 'VERIFIED' AND id < ? AND unbound_at IS NOT NULL
                 """, String.class, account.platform().name(), account.id());
     }
 
@@ -148,7 +148,7 @@ class OjAccountRepository {
     List<Long> activeIds(Platform platform, Long limitedAdmin) {
         return jdbc.queryForList("""
                 SELECT a.id FROM oj_account a JOIN `user` u ON u.id = a.user_id
-                WHERE a.platform = ? AND a.unbound_at IS NULL AND u.status = 'ACTIVE'
+                WHERE a.platform = ? AND a.active_user_id IS NOT NULL AND u.status = 'ACTIVE'
                   AND (? IS NULL OR u.role = 'MEMBER' OR u.id = ?)
                 ORDER BY a.id
                 """, Long.class, platform.name(), limitedAdmin, limitedAdmin);
@@ -159,7 +159,7 @@ class OjAccountRepository {
         return jdbc.update("""
                 UPDATE oj_account a JOIN `user` u ON u.id = a.user_id
                 SET a.sync_status = 'PENDING', a.updated_at = ?, a.last_error_code = NULL, a.last_error_message = NULL
-                WHERE a.id = ? AND a.unbound_at IS NULL AND u.status = 'ACTIVE'
+                WHERE a.id = ? AND a.active_user_id IS NOT NULL AND u.status = 'ACTIVE'
                   AND (? IS NULL OR u.role = 'MEMBER' OR u.id = ?)
                   AND a.sync_status IN ('SUCCESS', 'FAILED')
                 """, time, id, limitedAdmin, limitedAdmin) == 1;
@@ -170,7 +170,7 @@ class OjAccountRepository {
         jdbc.update("""
                 UPDATE oj_account a JOIN `user` u ON u.id = a.user_id
                 SET a.sync_status = 'PENDING', a.updated_at = ?, a.last_error_code = NULL, a.last_error_message = NULL
-                WHERE a.platform = ? AND a.unbound_at IS NULL AND u.status = 'ACTIVE'
+                WHERE a.platform = ? AND a.active_user_id IS NOT NULL AND u.status = 'ACTIVE'
                   AND a.sync_status IN ('SUCCESS', 'FAILED')
                   AND (a.submission_covered_until IS NULL OR a.submission_covered_until < ?)
                 """, time, platform.name(), cutoff);
@@ -180,7 +180,7 @@ class OjAccountRepository {
     List<Long> candidates() {
         return jdbc.queryForList("""
                 SELECT id FROM oj_account
-                WHERE unbound_at IS NULL AND sync_status IN ('PENDING', 'RUNNING')
+                WHERE active_user_id IS NOT NULL AND sync_status IN ('PENDING', 'RUNNING')
                 ORDER BY updated_at, id LIMIT 32
                 """, Long.class);
     }

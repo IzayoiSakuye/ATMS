@@ -3,6 +3,8 @@ package org.atms.oj;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.atms.auth.AuthError;
@@ -23,6 +25,26 @@ class OjLocks {
 
     /** 在非事务线程上持有命名锁，未取得时执行调用方指定的行为。 */
     <T> T run(String resource, int timeoutSeconds, Supplier<T> action, Supplier<T> busy) {
+        return withLock(resource, timeoutSeconds, connection -> action.get(), busy);
+    }
+
+    /** 提供可在写入事务内重新核验的数据库会话所有权。 */
+    <T> T runGuarded(String resource, int timeoutSeconds, Function<BooleanSupplier, T> action, Supplier<T> busy) {
+        return withLock(resource, timeoutSeconds, connection -> {
+            long owner;
+            try (var query = connection.createStatement(); var rows = query.executeQuery("SELECT CONNECTION_ID()")) {
+                if (!rows.next()) {
+                    throw AuthError.SERVICE_UNAVAILABLE.failure();
+                }
+                owner = rows.getLong(1);
+            }
+            return action.apply(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT IS_USED_LOCK(" + LOCK_NAME + ") = ?", Boolean.class, resource, owner)));
+        }, busy);
+    }
+
+    /** 在已有连接上取得并释放命名锁。 */
+    private <T> T withLock(String resource, int timeoutSeconds, ConnectionCallback<T> action, Supplier<T> busy) {
         return jdbc.execute((ConnectionCallback<T>) connection -> {
             boolean acquired = false;
             try {
@@ -36,7 +58,7 @@ class OjLocks {
                         acquired = rows.getInt(1) == 1;
                     }
                 }
-                return acquired ? action.get() : busy.get();
+                return acquired ? action.doInConnection(connection) : busy.get();
             } finally {
                 if (acquired) {
                     release(connection, resource);
