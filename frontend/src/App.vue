@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useTemplateRef, watch } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useAuthSession } from './composables/useAuthSession.ts'
 
-const { error, notice } = useAuthSession()
+const { error, notice, identity, mustChangePassword } = useAuthSession()
 const route = useRoute()
 const main = useTemplateRef('main')
 
@@ -20,6 +20,11 @@ watch(
   <main ref="main" class="auth-shell" tabindex="-1">
     <div class="card" :class="{ 'card--workspace': route.meta.requiresAuth }">
       <p class="system-name">ACM 集训队管理系统</p>
+      <nav v-if="identity && !mustChangePassword" class="workspace-nav" aria-label="主导航">
+        <RouterLink :to="{ name: 'me' }">个人主页</RouterLink>
+        <RouterLink :to="{ name: 'attendance' }">我的考勤</RouterLink>
+        <RouterLink :to="{ name: 'training' }">训练数据</RouterLink>
+      </nav>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
       <RouterView />
@@ -58,6 +63,20 @@ body {
 
 .auth-shell .card--workspace {
   width: min(100%, 46rem);
+}
+
+.auth-shell .workspace-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-top: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #d9e1ee;
+}
+
+.workspace-nav .router-link-exact-active {
+  font-weight: 650;
+  text-underline-offset: 0.25rem;
 }
 
 .auth-shell h1 {

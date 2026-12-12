@@ -4,7 +4,7 @@ import { ApiError } from '../../api/request.ts'
 import { useAuthSession } from '../../composables/useAuthSession.ts'
 
 export function useTrainingRequest<Query, Result>(
-  query: WatchSource<Query>,
+  query: WatchSource<Query | undefined>,
   load: (token: string, signal: AbortSignal, query: Query) => Promise<Result>,
 ) {
   const { withSession } = useAuthSession()
@@ -18,9 +18,10 @@ export function useTrainingRequest<Query, Result>(
     const controller = new AbortController()
     onCleanup(() => controller.abort())
     data.value = undefined
-    loading.value = true
+    loading.value = value !== undefined
     error.value = ''
     notFound.value = false
+    if (value === undefined) return
 
     try {
       const result = await withSession(token => load(token, controller.signal, value))
