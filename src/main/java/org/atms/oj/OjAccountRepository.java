@@ -37,8 +37,8 @@ class OjAccountRepository {
 
     /** 按内部 ID 查找现有绑定，必要时在写入事务内加行锁。 */
     Optional<Account> find(long id, boolean lock) {
-        return jdbc.query(ACCOUNTS + "WHERE a.id = ? AND a.account_kind = 'VERIFIED'" + (lock ? " FOR UPDATE" : ""), this::account, id)
-                .stream().findFirst();
+        return jdbc.query(ACCOUNTS + "WHERE a.id = ? AND a.account_kind = 'VERIFIED'"
+                + (lock ? " FOR UPDATE" : ""), this::account, id).stream().findFirst();
     }
 
     /** 读取成员拥有的有效账号。 */

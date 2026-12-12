@@ -20,6 +20,7 @@ import org.atms.oj.OjReportData.Contest;
 import org.atms.oj.OjReportData.ContestFields;
 import org.atms.oj.OjReportData.Coverage;
 import org.atms.oj.OjReportData.Daily;
+import org.atms.oj.OjReportData.RefreshRequest;
 import org.atms.oj.OjReportData.ReportAccount;
 import org.atms.oj.OjReportData.Source;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -82,27 +83,71 @@ class OjReportRepository {
                 VALUES (?, ?, ?, ?, ?, ?, 'MANUAL', ?) AS incoming
                 ON DUPLICATE KEY UPDATE
                     daily_updated_at = IF(oj_statistic.daily_source = 'MANUAL'
+                        AND oj_statistic.refresh_requested_at IS NULL
                         AND oj_statistic.daily_submissions <=> incoming.daily_submissions
                         AND oj_statistic.daily_solved <=> incoming.daily_solved
                         AND oj_statistic.daily_rating <=> incoming.daily_rating,
                         oj_statistic.daily_updated_at, incoming.daily_updated_at),
                     daily_submissions = incoming.daily_submissions,
                     daily_solved = incoming.daily_solved, daily_rating = incoming.daily_rating,
-                    daily_source = incoming.daily_source
+                    daily_source = incoming.daily_source, refresh_requested_at = NULL
                 """, accountId, date, time, submissions, solved, rating, time);
+    }
+
+    /** 在绑定行锁下创建或更新目标日报的待刷新标记。 */
+    void requestRefresh(long accountId, LocalDate date, LocalDateTime time) {
+        jdbc.update("""
+                INSERT INTO oj_statistic (oj_account_id, statistic_date, updated_at, refresh_requested_at)
+                VALUES (?, ?, ?, ?) AS incoming
+                ON DUPLICATE KEY UPDATE refresh_requested_at = incoming.refresh_requested_at
+                """, accountId, date, time, time);
+    }
+
+    /** 一次绑定同步至多携带一条刷新请求。调用方持有绑定行锁。 */
+    Optional<RefreshRequest> pendingRefresh(long accountId) {
+        return jdbc.query("""
+                SELECT statistic_date, refresh_requested_at FROM oj_statistic
+                WHERE oj_account_id = ? AND refresh_requested_at IS NOT NULL
+                """, (row, n) -> new RefreshRequest(row.getObject("statistic_date", LocalDate.class),
+                row.getObject("refresh_requested_at", LocalDateTime.class)), accountId).stream().findFirst();
+    }
+
+    /** 失败或标识变化时只取消当前任务匹配的日期及标记。 */
+    void clearRefresh(long accountId, RefreshRequest refresh) {
+        if (refresh != null) {
+            jdbc.update("""
+                    UPDATE oj_statistic SET refresh_requested_at = NULL
+                    WHERE oj_account_id = ? AND statistic_date = ? AND refresh_requested_at = ?
+                    """, accountId, refresh.date(), refresh.requestedAt());
+        }
+    }
+
+    /** 仅替换指定日期仍匹配该次请求的日报，累计值由原同步路径维护。 */
+    void publishRefresh(long accountId, RefreshRequest refresh, int submissions, int solved, Integer rating,
+                        LocalDateTime time) {
+        int changed = jdbc.update("""
+                UPDATE oj_statistic
+                SET daily_submissions = ?, daily_solved = ?, daily_rating = ?, daily_source = 'AUTO',
+                    daily_updated_at = ?, refresh_requested_at = NULL
+                WHERE oj_account_id = ? AND statistic_date = ? AND refresh_requested_at = ?
+                """, submissions, solved, rating, time, accountId, refresh.date(), refresh.requestedAt());
+        if (changed != 1) {
+            throw AuthError.INVALID_STATE_TRANSITION.failure();
+        }
     }
 
     /** 统一返回本人成员的手填、自动和仍有旧快照的日报。 */
     List<Daily> daily(long userId, Platform platform, Long accountId, LocalDate from, LocalDate to) {
+        String platformName = platform == null ? null : platform.name();
         List<DailyRow> rows = jdbc.query("""
                 SELECT s.*, a.platform, a.oj_username, a.submission_covered_from, a.submission_covered_until,
                     a.rating_covered_from, a.rating_covered_until
                 FROM oj_account a JOIN oj_statistic s ON s.oj_account_id = a.id
-                WHERE a.user_id = ? AND (? IS NULL OR a.platform = ?) AND (? IS NULL OR a.id = ?)
+                WHERE a.user_id = ? AND (s.daily_source IS NOT NULL OR s.source IS NOT NULL)
+                  AND (? IS NULL OR a.platform = ?) AND (? IS NULL OR a.id = ?)
                   AND (? IS NULL OR s.statistic_date >= ?) AND (? IS NULL OR s.statistic_date <= ?)
                 ORDER BY s.statistic_date DESC, a.id
-                """, this::dailyRow, userId, platform == null ? null : platform.name(),
-                platform == null ? null : platform.name(), accountId, accountId, from, from, to, to);
+                """, this::dailyRow, userId, platformName, platformName, accountId, accountId, from, from, to, to);
         return rows.stream().map(this::dailyView).toList();
     }
 

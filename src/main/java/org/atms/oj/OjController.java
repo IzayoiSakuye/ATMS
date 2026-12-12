@@ -18,6 +18,7 @@ import org.atms.oj.OjData.SyncView;
 import org.atms.oj.OjReportData.Contest;
 import org.atms.oj.OjReportData.Daily;
 import org.atms.oj.OjReportData.DailyInput;
+import org.atms.oj.OjReportData.RefreshInput;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -136,6 +137,13 @@ class OjController {
     @PutMapping(path = "/oj-reports/daily", consumes = MediaType.APPLICATION_JSON_VALUE)
     ApiResponse<Daily> saveDaily(@AuthenticationPrincipal Session actor, @RequestBody DailyInput input) {
         return ApiResponse.success(reports.saveDaily(actor, input));
+    }
+
+    /** 只为本人的有效 CF 绑定入队指定日刷新。 */
+    @PostMapping(path = "/oj-reports/daily/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    ApiResponse<Queued> refresh(@AuthenticationPrincipal Session actor, @RequestBody RefreshInput input) {
+        return ApiResponse.success(reports.refresh(actor, input));
     }
 
     /** 查询本人的比赛补录。 */

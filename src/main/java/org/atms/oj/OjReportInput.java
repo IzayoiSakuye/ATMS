@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 import org.atms.auth.AuthError;
 import org.atms.oj.OjData.ParticipantType;
@@ -41,9 +42,10 @@ final class OjReportInput {
         }
         requireTimes(date, fields.contestStartAt(), fields.contestEndAt());
         ParticipantType type = fields.participantType() == null ? ParticipantType.UNKNOWN : fields.participantType();
-        return new ContestFields(externalId, name, date, fields.contestStartAt(), fields.contestEndAt(), type,
-                fields.solvedCount(), fields.totalProblems(), fields.contestRank(), fields.penalty(), fields.score(),
-                fields.oldRating(), fields.newRating(), url, upsolved);
+        return new ContestFields(externalId, name, date, millis(fields.contestStartAt()), millis(fields.contestEndAt()),
+                type, fields.solvedCount(), fields.totalProblems(), fields.contestRank(), fields.penalty(),
+                fields.score() == null ? null : fields.score().setScale(4), fields.oldRating(), fields.newRating(),
+                url, upsolved);
     }
 
     /** 检查精确时刻能入库并与上海比赛日期一致。 */
@@ -62,6 +64,11 @@ final class OjReportInput {
     private static boolean validTimestamp(Instant value) {
         int year = utc(value).getYear();
         return year >= 1000 && year <= 9999;
+    }
+
+    /** 规范化到数据库保存的毫秒精度。 */
+    private static Instant millis(Instant value) {
+        return value == null ? null : value.truncatedTo(ChronoUnit.MILLIS);
     }
 
     /** 计数未知时留空。 */

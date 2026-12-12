@@ -30,7 +30,8 @@ class OjSnapshots {
     }
 
     /** 基于覆盖下界重算累计量，补判或历史数据修正可更新后续所有日终快照。 */
-    void publish(long accountId, LocalDateTime from, LocalDateTime end, LocalDateTime now, boolean ratingComplete) {
+    DailyTotals publish(long accountId, LocalDateTime from, LocalDateTime end, LocalDateTime now,
+                        boolean ratingComplete, LocalDate refreshDate) {
         var totals = new SubmissionTotals();
         training.forEachSubmission(accountId, from, end, totals::add);
         totals.finishDay();
@@ -39,6 +40,7 @@ class OjSnapshots {
         LocalDate last = businessDate(end);
         var snapshots = new ArrayList<DailyTotals>();
         RatingPoint latest = null;
+        DailyTotals refreshTotals = null;
         int nextRating = 0;
         for (LocalDate date = businessDate(from); date.isBefore(last); date = date.plusDays(1)) {
             LocalDateTime cutoff = dayStart(date.plusDays(1));
@@ -52,11 +54,16 @@ class OjSnapshots {
             boolean fullDay = !from.isAfter(dayStart(date));
             DayCounts counts = totals.on(date);
             Integer rating = latest == null ? null : latest.rating();
-            snapshots.add(new DailyTotals(date, value.solved(), value.submissions(), rating, value.difficulty(),
+            var snapshot = new DailyTotals(date, value.solved(), value.submissions(), rating, value.difficulty(),
                     fullDay ? counts.solved() : null, fullDay ? counts.submissions() : null,
-                    fullDay && ratingComplete ? rating : null));
+                    fullDay && ratingComplete ? rating : null);
+            snapshots.add(snapshot);
+            if (date.equals(refreshDate)) {
+                refreshTotals = snapshot;
+            }
         }
         training.upsertSnapshots(accountId, snapshots, now);
+        return refreshTotals;
     }
 
     /** 处理已按时间排序的提交，在第一次 AC 所属日期计入累计过题。 */

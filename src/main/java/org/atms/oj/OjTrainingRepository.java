@@ -167,7 +167,7 @@ class OjTrainingRepository {
         return jdbc.query("""
                 SELECT s.*, a.platform
                 FROM oj_account a JOIN oj_statistic s ON s.oj_account_id = a.id
-                WHERE a.active_user_id = ? AND a.platform = ? AND s.source = 'AUTO'
+                WHERE a.active_user_id = ? AND a.platform = ? AND s.source IS NOT NULL
                 ORDER BY s.statistic_date DESC
                 LIMIT 1
                 """, this::snapshot, userId, platform.name()).stream().findFirst();

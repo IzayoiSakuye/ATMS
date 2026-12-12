@@ -5,10 +5,12 @@ import static org.atms.oj.OjData.dayStart;
 import static org.atms.oj.OjData.handleKey;
 import static org.atms.oj.OjData.now;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import org.atms.oj.OjAccountRepository.Member;
 import org.atms.oj.OjData.Account;
@@ -16,6 +18,8 @@ import org.atms.oj.OjData.Profile;
 import org.atms.oj.OjData.RatedContest;
 import org.atms.oj.OjData.Submission;
 import org.atms.oj.OjData.SyncStatus;
+import org.atms.oj.OjData.Verdict;
+import org.atms.oj.OjReportData.RefreshRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -35,16 +39,18 @@ class OjSync {
 
     private final OjAccountRepository accounts;
     private final OjTrainingRepository training;
+    private final OjReportRepository reports;
     private final OjSnapshots snapshots;
     private final OjAdapters adapters;
     private final OjLocks locks;
     private final TransactionTemplate transactions;
 
     /** 使用各自独立的短事务领取任务和发布结果。 */
-    OjSync(OjAccountRepository accounts, OjTrainingRepository training, OjSnapshots snapshots, OjAdapters adapters,
-           OjLocks locks, PlatformTransactionManager manager) {
+    OjSync(OjAccountRepository accounts, OjTrainingRepository training, OjReportRepository reports,
+           OjSnapshots snapshots, OjAdapters adapters, OjLocks locks, PlatformTransactionManager manager) {
         this.accounts = accounts;
         this.training = training;
+        this.reports = reports;
         this.snapshots = snapshots;
         this.adapters = adapters;
         this.locks = locks;
@@ -54,49 +60,53 @@ class OjSync {
 
     /** 命名锁覆盖整个任务，其他实例可恢复连接已经释放的 RUNNING 行。 */
     void process(long id) {
-        locks.run("account:" + id, 0, () -> {
-            Account account = transactions.execute(transaction -> claim(id));
-            if (account != null) {
-                collectAndPublish(account);
+        locks.runGuarded("account:" + id, 0, ownsLock -> {
+            Job job = transactions.execute(transaction -> claim(id, ownsLock));
+            if (job != null) {
+                collectAndPublish(job, ownsLock);
             }
             return null;
         }, () -> null);
     }
 
     /** 加行锁重读任务、绑定和成员状态。 */
-    private Account claim(long id) {
+    private Job claim(long id, BooleanSupplier ownsLock) {
         Account account = accounts.find(id, true).orElse(null);
         if (account == null || account.unboundAt() != null
-                || (account.status() != SyncStatus.PENDING && account.status() != SyncStatus.RUNNING)) {
+                || (account.status() != SyncStatus.PENDING && account.status() != SyncStatus.RUNNING)
+                || !ownsLock.getAsBoolean()) {
             return null;
         }
+        RefreshRequest refresh = reports.pendingRefresh(id).orElse(null);
         if (!activeMember(account, true)) {
+            reports.clearRefresh(id, refresh);
             accounts.state(id, SyncStatus.FAILED, now(), "ACCOUNT_INACTIVE", "用户账号不可用");
             return null;
         }
         accounts.state(id, SyncStatus.RUNNING, now(), null, null);
-        return account;
+        return new Job(account, refresh);
     }
 
     /** 在同步失败时记录公开错误，保持明细和已发布覆盖区间原值。 */
-    private void collectAndPublish(Account account) {
+    private void collectAndPublish(Job job, BooleanSupplier ownsLock) {
         try {
-            Collected result = collect(account);
-            transactions.executeWithoutResult(transaction -> publish(account, result));
+            Collected result = collect(job);
+            transactions.executeWithoutResult(transaction -> publish(job, result, ownsLock));
         } catch (OjError.Failure error) {
-            recordFailure(account, error.error.name(), error.error.message);
+            recordFailure(job, ownsLock, error.error.name(), error.error.message);
         } catch (DuplicateKeyException conflict) {
-            recordFailure(account, "OJ_ACCOUNT_ALREADY_BOUND", "该外部账号已被其他成员绑定");
+            recordFailure(job, ownsLock, "OJ_ACCOUNT_ALREADY_BOUND", "该外部账号已被其他成员绑定");
         } catch (TransientDataAccessException unavailable) {
-            recordFailure(account, "SERVICE_UNAVAILABLE", "服务暂不可用");
+            recordFailure(job, ownsLock, "SERVICE_UNAVAILABLE", "服务暂不可用");
         } catch (RuntimeException unexpected) {
-            LOG.error("OJ sync for account {} failed with {}", account.id(), unexpected.getClass().getSimpleName());
-            recordFailure(account, "INTERNAL_ERROR", "内部服务错误");
+            LOG.error("OJ sync for account {} failed with {}", job.account().id(), unexpected.getClass().getSimpleName());
+            recordFailure(job, ownsLock, "INTERNAL_ERROR", "内部服务错误");
         }
     }
 
     /** 同步上游资料，按绑定归属确定回填或增量扫描窗口。 */
-    private Collected collect(Account account) {
+    private Collected collect(Job job) {
+        Account account = job.account();
         OjAdapter adapter = adapters.get(account.platform());
         Profile profile = adapter.profile(account.profile().handle(), true);
         LocalDateTime from = coverageStart(account, adapter, profile);
@@ -104,10 +114,20 @@ class OjSync {
         if (account.submissionUntil() != null && end.isBefore(account.submissionUntil())) {
             end = account.submissionUntil();
         }
+        LocalDateTime refreshStart = null;
+        if (job.refresh() != null) {
+            refreshStart = dayStart(job.refresh().date());
+            if (from.isAfter(refreshStart) || end.isBefore(dayStart(job.refresh().date().plusDays(1)))) {
+                throw OjError.DAILY_COVERAGE_INCOMPLETE.failure();
+            }
+        }
         List<Submission> submissions = List.of();
         List<RatedContest> ratings = List.of();
         if (from.isBefore(end)) {
             LocalDateTime scanFrom = scanStart(account, from);
+            if (refreshStart != null && refreshStart.isBefore(scanFrom)) {
+                scanFrom = refreshStart;
+            }
             submissions = scan(adapter, profile.handle(), scanFrom, end);
             ratings = adapter.ratingHistory(profile.handle());
             Profile verified = adapter.profile(account.profile().handle(), true);
@@ -116,7 +136,28 @@ class OjSync {
             }
             profile = verified;
         }
-        return new Collected(profile, from, end, submissions, ratings);
+        RefreshCounts refreshCounts = job.refresh() == null ? null : refreshCounts(job.refresh().date(), submissions);
+        return new Collected(profile, from, end, submissions, ratings, refreshCounts);
+    }
+
+    /** 只从本次完整扫描计算目标日期的提交与去重通过题数。 */
+    private RefreshCounts refreshCounts(LocalDate date, List<Submission> items) {
+        LocalDateTime start = dayStart(date);
+        LocalDateTime end = dayStart(date.plusDays(1));
+        var solved = new HashSet<String>();
+        int submissions = 0;
+        for (Submission item : items) {
+            if (!item.time().isBefore(start) && item.time().isBefore(end)) {
+                submissions++;
+                if (item.verdict() == Verdict.ACCEPTED) {
+                    if (item.problemId() == null) {
+                        throw OjError.DAILY_COVERAGE_INCOMPLETE.failure();
+                    }
+                    solved.add(item.problemId());
+                }
+            }
+        }
+        return new RefreshCounts(submissions, solved.size());
     }
 
     /** 初次归集之前检查本地绑定历史和 Codeforces 可验证的曾用标识。 */
@@ -205,17 +246,20 @@ class OjSync {
     }
 
     /** 复核绑定和成员状态后，同事务发布资料、明细、覆盖和日终快照。 */
-    private void publish(Account before, Collected result) {
+    private void publish(Job job, Collected result, BooleanSupplier ownsLock) {
+        Account before = job.account();
         Account account = accounts.find(before.id(), true).orElse(null);
-        if (account == null || account.unboundAt() != null || account.status() != SyncStatus.RUNNING) {
+        if (account == null || account.unboundAt() != null || account.status() != SyncStatus.RUNNING
+                || !ownsLock.getAsBoolean()) {
             return;
         }
         if (!activeMember(account, true)) {
+            reports.clearRefresh(account.id(), job.refresh());
             accounts.state(account.id(), SyncStatus.FAILED, now(), "ACCOUNT_INACTIVE", "用户账号不可用");
             return;
         }
         if (!OjService.sameIdentifier(before, account)) {
-            accounts.state(account.id(), SyncStatus.PENDING, now(), null, null);
+            identifierChanged(job);
             return;
         }
         if (accounts.activeForHandle(account.platform(), result.profile().handle())
@@ -233,7 +277,17 @@ class OjSync {
         training.upsertSubmissions(account.id(), result.submissions(), publicationTime);
         publishRatedContests(account.id(), result);
         boolean ratingComplete = !training.hasUndatedContests(account.id());
-        snapshots.publish(account.id(), result.from(), result.end(), publicationTime, ratingComplete);
+        boolean refreshCurrent = job.refresh() != null
+                && reports.pendingRefresh(account.id()).filter(job.refresh()::equals).isPresent();
+        var selected = snapshots.publish(account.id(), result.from(), result.end(), publicationTime, ratingComplete,
+                refreshCurrent ? job.refresh().date() : null);
+        if (refreshCurrent) {
+            if (selected == null || selected.dailySubmissions() == null) {
+                throw OjError.DAILY_COVERAGE_INCOMPLETE.failure();
+            }
+            reports.publishRefresh(account.id(), job.refresh(), result.refreshCounts().submissions(),
+                    result.refreshCounts().solved(), selected.dailyRating(), publicationTime);
+        }
 
         Long latestId = account.lastSubmissionId();
         for (Submission item : result.submissions()) {
@@ -274,20 +328,39 @@ class OjSync {
         return accounts.member(account.userId(), lock).map(Member::active).orElse(false);
     }
 
-    /** 只为仍执行同一标识的任务记录失败，期间修正了标识时重新入队。 */
-    private void recordFailure(Account before, String code, String message) {
-        transactions.executeWithoutResult(transaction -> accounts.find(before.id(), true)
-                .filter(account -> account.unboundAt() == null && account.status() == SyncStatus.RUNNING)
+    /** 只为仍持有绑定同步锁的任务清理标记并记录失败。 */
+    private void recordFailure(Job job, BooleanSupplier ownsLock, String code, String message) {
+        transactions.executeWithoutResult(transaction -> accounts.find(job.account().id(), true)
+                .filter(account -> account.unboundAt() == null && account.status() == SyncStatus.RUNNING
+                        && ownsLock.getAsBoolean())
                 .ifPresent(account -> {
-                    if (OjService.sameIdentifier(before, account)) {
+                    if (OjService.sameIdentifier(job.account(), account)) {
+                        reports.clearRefresh(account.id(), job.refresh());
                         accounts.state(account.id(), SyncStatus.FAILED, now(), code, message);
                     } else {
-                        accounts.state(account.id(), SyncStatus.PENDING, now(), null, null);
+                        identifierChanged(job);
                     }
                 }));
     }
 
+    /** 标识修正使本次定向刷新失效，普通同步继续按既有流程重新入队。 */
+    private void identifierChanged(Job job) {
+        long id = job.account().id();
+        if (job.refresh() == null) {
+            accounts.state(id, SyncStatus.PENDING, now(), null, null);
+        } else {
+            reports.clearRefresh(id, job.refresh());
+            accounts.state(id, SyncStatus.FAILED, now(), "INVALID_STATE_TRANSITION", "同步期间绑定标识已改变");
+        }
+    }
+
+    /** 工作线程在绑定行锁下领取的任务及其可选刷新资格。 */
+    private record Job(Account account, RefreshRequest refresh) {}
+
+    /** 目标日从本次请求取得的已确认计数。 */
+    private record RefreshCounts(int submissions, int solved) {}
+
     /** 隔离事务外取得的完整批次与本地已发布数据。 */
     private record Collected(Profile profile, LocalDateTime from, LocalDateTime end,
-                             List<Submission> submissions, List<RatedContest> ratings) {}
+                             List<Submission> submissions, List<RatedContest> ratings, RefreshCounts refreshCounts) {}
 }

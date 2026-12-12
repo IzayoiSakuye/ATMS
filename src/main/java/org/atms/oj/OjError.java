@@ -14,6 +14,7 @@ enum OjError {
     OJ_ACCOUNT_ALREADY_BOUND(HttpStatus.CONFLICT, "该外部账号已被其他成员绑定"),
     PLATFORM_ALREADY_BOUND(HttpStatus.CONFLICT, "该成员已绑定本平台的其他账号"),
     SYNC_IN_PROGRESS(HttpStatus.CONFLICT, "该账号已有同步任务"),
+    DAILY_COVERAGE_INCOMPLETE(HttpStatus.CONFLICT, "该统计日没有完整可用的自动数据"),
     OJ_API_ERROR(HttpStatus.BAD_GATEWAY, "Codeforces 服务或网络异常"),
     OJ_INVALID_RESPONSE(HttpStatus.BAD_GATEWAY, "Codeforces 响应结构不合法"),
     OJ_RATE_LIMITED(HttpStatus.SERVICE_UNAVAILABLE, "Codeforces 请求受限"),

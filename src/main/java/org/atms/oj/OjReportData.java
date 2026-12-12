@@ -3,6 +3,7 @@ package org.atms.oj;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
@@ -25,6 +26,12 @@ final class OjReportData {
     record DailyInput(String platform, String ojUsername, LocalDate statisticDate,
                       Integer dailySubmissions, Integer dailySolved,
                       @JsonProperty(value = "rating", required = true) Integer rating) {}
+
+    /** 对本人有效 CF 绑定的单日刷新请求。 */
+    record RefreshInput(String accountId, LocalDate statisticDate) {}
+
+    /** 持久化的请求日期与本次入队标记。 */
+    record RefreshRequest(LocalDate date, LocalDateTime requestedAt) {}
 
     /** 本人账号的可见信息。 */
     record ReportAccount(long id, Platform platform, String username) {}
