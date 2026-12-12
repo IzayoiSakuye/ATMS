@@ -122,11 +122,11 @@ class OjTrainingRepository {
                      difficulty_distribution, source, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, 'AUTO', ?) AS incoming
                 ON DUPLICATE KEY UPDATE
-                    updated_at = IF(total_solved <=> incoming.total_solved
-                                    AND total_submissions <=> incoming.total_submissions
-                                    AND rating <=> incoming.rating
-                                    AND difficulty_distribution <=> incoming.difficulty_distribution,
-                                    updated_at, incoming.updated_at),
+                    updated_at = IF(oj_statistic.total_solved <=> incoming.total_solved
+                                    AND oj_statistic.total_submissions <=> incoming.total_submissions
+                                    AND oj_statistic.rating <=> incoming.rating
+                                    AND oj_statistic.difficulty_distribution <=> incoming.difficulty_distribution,
+                                    oj_statistic.updated_at, incoming.updated_at),
                     total_solved = incoming.total_solved, total_submissions = incoming.total_submissions,
                     rating = incoming.rating, difficulty_distribution = incoming.difficulty_distribution
                 """, snapshots, item -> new Object[]{accountId, item.date(), item.solved(), item.submissions(),
