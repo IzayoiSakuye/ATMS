@@ -297,7 +297,7 @@ class AttendanceService {
     }
 
     /**
-     * 在场次锁及同一事务下修正结果并追加审计记录。
+     * 在场次锁及同一事务下更新结果和最近一次修正信息。
      *
      * @param actor 当前管理员的认证主体
      * @param id 考勤记录主键
@@ -324,8 +324,7 @@ class AttendanceService {
             session = session(record.sessionId(), false);
         }
         validateCorrection(session, result, checkInAt, now);
-        repository.updateEntry(id, result, checkInAt);
-        repository.auditCorrection(id, actor.userId(), now, reason);
+        repository.correctEntry(id, result, checkInAt, actor.userId(), now, reason);
         return new Entry(id, record.userId(), record.sessionId(), result, checkInAt).view();
     }
 

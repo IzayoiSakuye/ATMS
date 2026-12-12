@@ -140,7 +140,7 @@ class AttendanceRepository {
     }
 
     /**
-     * 写入签到结果或管理员修正。调用方须持有场次锁。
+     * 写入签到结果。调用方须持有场次锁。
      *
      * @param id 待更新的记录主键
      * @param status 新考勤状态
@@ -152,18 +152,22 @@ class AttendanceRepository {
     }
 
     /**
-     * 保留一次修正的审计信息，与记录写入共用事务。
+     * 同时写入修正结果和最近一次修正信息。调用方须持有场次锁。
      *
      * @param recordId 被修正的记录主键
+     * @param status 修正后的考勤状态
+     * @param checkInAt UTC 签到时间，未签到时为空
      * @param operatorId 当前管理员账号主键
      * @param correctedAt 服务端 UTC 时间
      * @param reason 请求提供的修正理由
      */
-    void auditCorrection(long recordId, long operatorId, LocalDateTime correctedAt, String reason) {
+    void correctEntry(long recordId, RecordStatus status, LocalDateTime checkInAt, long operatorId,
+                      LocalDateTime correctedAt, String reason) {
         jdbc.update("""
-                INSERT INTO attendance_record_correction (record_id, operator_id, corrected_at, reason)
-                VALUES (?, ?, ?, ?)
-                """, recordId, operatorId, correctedAt, reason);
+                UPDATE attendance_records
+                SET status = ?, check_in_at = ?, corrected_by = ?, corrected_at = ?, correction_reason = ?
+                WHERE id = ?
+                """, status.name(), checkInAt, operatorId, correctedAt, reason, recordId);
     }
 
     /**
