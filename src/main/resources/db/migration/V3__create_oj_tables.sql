@@ -1,0 +1,86 @@
+CREATE TABLE oj_account (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    platform VARCHAR(32) NOT NULL,
+    identifier VARCHAR(128) NOT NULL,
+    oj_username VARCHAR(128) NOT NULL,
+    oj_user_id VARCHAR(128) NULL,
+    current_rating INT NULL,
+    max_rating INT NULL,
+    rating_title VARCHAR(32) NULL,
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    unbound_at DATETIME(3) NULL,
+    last_submission_id BIGINT NULL,
+    sync_status VARCHAR(32) NOT NULL,
+    history_complete BOOLEAN NOT NULL DEFAULT FALSE,
+    submission_covered_from DATETIME(3) NULL,
+    submission_covered_until DATETIME(3) NULL,
+    rating_covered_from DATETIME(3) NULL,
+    rating_covered_until DATETIME(3) NULL,
+    last_error_code VARCHAR(64) NULL,
+    last_error_message VARCHAR(256) NULL,
+    active_user_id BIGINT GENERATED ALWAYS AS (IF(unbound_at IS NULL, user_id, NULL)) STORED,
+    active_handle_key VARCHAR(128) COLLATE utf8mb4_bin
+        GENERATED ALWAYS AS (IF(unbound_at IS NULL, LOWER(oj_username), NULL)) STORED,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_oj_platform_user UNIQUE (platform, active_user_id),
+    CONSTRAINT uk_oj_platform_handle UNIQUE (platform, active_handle_key),
+    CONSTRAINT fk_oj_account_user FOREIGN KEY (user_id) REFERENCES `user` (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE oj_submission (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    oj_account_id BIGINT NOT NULL,
+    submission_id VARCHAR(128) COLLATE utf8mb4_bin NOT NULL,
+    problem_id VARCHAR(128) COLLATE utf8mb4_bin NULL,
+    contest_id VARCHAR(128) NULL,
+    problem_name VARCHAR(256) NOT NULL,
+    difficulty VARCHAR(32) NULL,
+    tags JSON NOT NULL,
+    verdict VARCHAR(32) NOT NULL,
+    submitted_at DATETIME(3) NOT NULL,
+    participant_type VARCHAR(32) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_oj_submission UNIQUE (oj_account_id, submission_id),
+    INDEX idx_submission_account_time (oj_account_id, submitted_at),
+    CONSTRAINT fk_oj_submission_account FOREIGN KEY (oj_account_id) REFERENCES oj_account (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE oj_contests (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    oj_account_id BIGINT NOT NULL,
+    contest_id VARCHAR(128) NOT NULL,
+    contest_name VARCHAR(256) NULL,
+    contest_start_at DATETIME(3) NULL,
+    contest_end_at DATETIME(3) NULL,
+    participant_type VARCHAR(32) NOT NULL,
+    solved_count INT NULL,
+    contest_rank INT NULL,
+    penalty INT NULL,
+    score DECIMAL(12,4) NULL,
+    old_rating INT NULL,
+    new_rating INT NULL,
+    updated_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_oj_contest UNIQUE (oj_account_id, contest_id, participant_type),
+    INDEX idx_oj_contest (oj_account_id, contest_start_at),
+    CONSTRAINT fk_oj_contest_account FOREIGN KEY (oj_account_id) REFERENCES oj_account (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE oj_statistic (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    oj_account_id BIGINT NOT NULL,
+    total_solved INT NULL,
+    total_submissions INT NULL,
+    rating INT NULL,
+    difficulty_distribution JSON NULL,
+    statistic_date DATE NOT NULL,
+    source VARCHAR(32) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_oj_statistic UNIQUE (oj_account_id, statistic_date),
+    CONSTRAINT fk_oj_statistic_account FOREIGN KEY (oj_account_id) REFERENCES oj_account (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
