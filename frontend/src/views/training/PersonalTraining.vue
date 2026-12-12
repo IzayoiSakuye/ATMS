@@ -3,8 +3,11 @@ import { getTrainingOverview } from '../../api/training.ts'
 import TrainingHistory from './TrainingHistory.vue'
 import { useTrainingRequest } from './useTrainingRequest.ts'
 
-const props = defineProps<{ userId: string }>()
-const { data, loading, error, reload } = useTrainingRequest(() => props.userId, getTrainingOverview)
+const props = defineProps<{ userId: string; revision: number }>()
+const { data, loading, error, reload } = useTrainingRequest(
+  () => ({ userId: props.userId, revision: props.revision }),
+  (token, signal, { userId }) => getTrainingOverview(token, signal, userId),
+)
 </script>
 
 <template>

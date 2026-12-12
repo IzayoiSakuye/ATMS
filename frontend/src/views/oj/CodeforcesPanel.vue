@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
+import { shallowRef, watch } from 'vue'
 import type { SyncStatus } from '../../api/oj.ts'
 import { displayTime } from '../attendance/dates.ts'
 import { useCodeforcesAccount } from './useCodeforcesAccount.ts'
 
 const { userId } = defineProps<{ userId: string }>()
+const emit = defineEmits<{ trainingUpdated: [] }>()
 const {
   platform, account, sync, snapshot, syncStatus, syncActive, error, statusError, statisticsError,
   pendingAction, refresh, bind, startSync, unbind,
 } = useCodeforcesAccount(userId)
+
+watch(() => sync.value?.sync_status === 'SUCCESS' ? sync.value.updated_at : undefined, (publishedAt, previous) => {
+  if (publishedAt && publishedAt !== previous) emit('trainingUpdated')
+})
 
 const handle = shallowRef('')
 const inputError = shallowRef('')

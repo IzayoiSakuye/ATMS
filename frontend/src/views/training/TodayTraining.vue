@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useId } from 'vue'
 import type { TrainingDay } from '../../api/training.ts'
-import { platformSolved, solvedLabel } from './presentation.ts'
 import TrainingDayDetail from './TrainingDayDetail.vue'
 
 defineProps<{ day: TrainingDay }>()
+const detailId = useId()
 </script>
 
 <template>
@@ -16,11 +17,11 @@ defineProps<{ day: TrainingDay }>()
     </div>
     <div class="solved">
       <dt>过题数（AC）</dt>
-      <dd tabindex="0" :aria-label="`AC ${solvedLabel(day)}，${platformSolved(day) || '暂无 OJ 明细'}`">
+      <dd tabindex="0" :aria-describedby="detailId">
         {{ day.daily_solved ?? '—' }}
       </dd>
       <small v-if="day.daily_solved !== null && !day.solved_complete">已知部分</small>
-      <div class="day-detail" aria-hidden="true"><TrainingDayDetail :day="day" /></div>
+      <div :id="detailId" class="day-detail"><TrainingDayDetail :day="day" /></div>
     </div>
   </dl>
   <p v-if="day.coverage === 'MISSING'" class="hint">今天暂无训练数据。</p>
@@ -46,5 +47,9 @@ defineProps<{ day: TrainingDay }>()
   font-size: 0.875rem;
 }
 .solved:hover .day-detail, .solved:focus-within .day-detail { display: block; }
-@media (max-width: 30rem) { .day-detail { position: static; width: auto; } }
+@media (max-width: 30rem) {
+  .metrics { position: relative; }
+  .solved { position: static; }
+  .day-detail { inset-inline: 0; width: auto; max-width: none; }
+}
 </style>

@@ -13,6 +13,7 @@ const {
   identity, busy, mustChangePassword, canManageUsers, retryIdentity, updatePassword, signOut, clearFeedback,
 } = useAuthSession()
 
+const trainingRevision = shallowRef(0)
 const changingPassword = shallowRef(false)
 const oldPassword = shallowRef('')
 const newPassword = shallowRef('')
@@ -63,15 +64,18 @@ function submitPassword() {
     <button v-else type="button" @click="retryIdentity">重新读取身份</button>
   </section>
 
-  <PersonalTraining v-if="identity && !changingPassword && !mustChangePassword" :user-id="identity.id" />
+  <PersonalTraining v-if="identity && !changingPassword && !mustChangePassword" :user-id="identity.id"
+    :revision="trainingRevision" />
 
   <section v-if="identity && !changingPassword && !mustChangePassword" aria-labelledby="records-heading">
     <h2 id="records-heading">个人记录</h2>
     <dl class="identity">
       <dt>出勤</dt><dd><RouterLink :to="{ name: 'attendance' }" @click="clearFeedback">我的考勤</RouterLink></dd>
     </dl>
-    <CodeforcesPanel :key="identity.id" :user-id="identity.id" v-slot="{ binding, refreshBinding }">
-      <DailyReportsPanel :user-id="identity.id" :binding="binding" @refresh-binding="refreshBinding" />
+    <CodeforcesPanel :key="identity.id" :user-id="identity.id" v-slot="{ binding, refreshBinding }"
+      @training-updated="trainingRevision++">
+      <DailyReportsPanel :user-id="identity.id" :binding="binding" @refresh-binding="refreshBinding"
+        @training-updated="trainingRevision++" />
     </CodeforcesPanel>
     <ContestReportsPanel :key="identity.id" />
   </section>
