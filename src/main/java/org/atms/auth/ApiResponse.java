@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 /** 包装公共响应字段，保留无数据时的 null。 */
 @JsonInclude(JsonInclude.Include.ALWAYS)
-record ApiResponse<T>(String code, String message, T data) {
+public record ApiResponse<T>(String code, String message, T data) {
 
     /**
      * 包装成功数据。
@@ -13,7 +13,7 @@ record ApiResponse<T>(String code, String message, T data) {
      * @param data 业务数据，无数据时为 {@code null}
      * @return 带有 {@code SUCCESS} 业务码的公共响应信封
      */
-    static <T> ApiResponse<T> success(T data) {
+    public static <T> ApiResponse<T> success(T data) {
         return new ApiResponse<>("SUCCESS", "success", data);
     }
 

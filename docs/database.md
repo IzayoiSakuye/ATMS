@@ -164,13 +164,13 @@
 | `title`       | VARCHAR(128) | 考勤标题    |
 | `description` | VARCHAR(512) | 考勤描述，可空 |
 | `created_by`  | BIGINT       | FK，发起人  |
-| `start_at`    | DATETIME     | 签到开始时间  |
-| `late_at`     | DATETIME     | 迟到时间，可选 |
-| `end_at` | DATETIME | 签到截止时间 |
+| `start_at`    | DATETIME(3)  | 签到开始时间  |
+| `late_at`     | DATETIME(3)  | 迟到时间，可选 |
+| `end_at` | DATETIME(3) | 签到截止时间 |
 | `closed_at` | DATETIME(3) | 提前关闭时间与签到截止时间中的较早者，未结案时为空 |
 | `status`      | VARCHAR(32)  | 场次状态    |
-| `created_at`  | DATETIME     | 创建时间    |
-| `updated_at`  | DATETIME     | 更新时间    |
+| `created_at`  | DATETIME(3)  | 创建时间    |
+| `updated_at`  | DATETIME(3)  | 更新时间    |
 
 - status使用枚举：SCHEDULED、ACTIVE、CLOSED、CANCELLED
 
@@ -200,15 +200,29 @@ CHECK (
 | `user_id`      | BIGINT       | FK，用户ID   |
 | `session_id`   | BIGINT       | FK，考勤场次ID |
 | `status`       | VARCHAR(32)  | 考勤状态      |
-| `check_in_at`  | DATETIME     | 实际签到时间，可空 |
-| `created_at`   | DATETIME     | 创建时间      |
-| `updated_at`   | DATETIME     | 更新时间      |
+| `check_in_at`  | DATETIME(3)  | 实际签到时间，可空 |
+| `corrected_by` | BIGINT       | FK，关联 `user.id`，最近一次成功修正的管理员，可空 |
+| `corrected_at` | DATETIME(3)  | 最近一次成功修正的服务端 UTC 时间，毫秒精度，可空 |
+| `correction_reason` | VARCHAR(512) | 最近一次成功修正的原因，1～512 字符，可空 |
+| `created_at`   | DATETIME(3)  | 创建时间      |
+| `updated_at`   | DATETIME(3)  | 更新时间      |
 
 - 考勤状态使用枚举设计：PENDING、PRESENT、LATE、ABSENT、LEAVE
 
 - 约束UNIQUE(session_id, user_id)
 
 - 索引INDEX idx_attendance_user_session(user_id, session_id)
+
+- 管理员在持有场次行锁的事务内，用同一个 `UPDATE` 写入 `status`、`check_in_at` 和三项修正信息。重复成功修正会覆盖这三项。从未修正的记录中这三项均为 `NULL`。接口继续返回修正后的考勤记录，响应字段保持原样。
+- `attendance_session`、`attendance_records` 和 `attendance_leave` 的日期时间字段均为 `DATETIME(3)`。服务端按 UTC 保存日期时间。`attendance_leave.leave_date` 为 `DATE`，请假及场次日期匹配按上海时区解释。
+
+按日请假登记及其理由独立保存在 `attendance_leave`。修正考勤时只更新考勤记录。
+
+## 考勤表初始化
+
+Flyway 在空库中依次执行 V1 和 V2。已执行 V1 的账号库从 V2 开始应用考勤迁移。[Flyway V1](../src/main/resources/db/migration/V1__create_user.sql) · [Flyway V2](../src/main/resources/db/migration/V2__create_attendance.sql)
+
+V2 直接创建 `attendance_session`、`attendance_records` 和 `attendance_leave`。其中 `attendance_records` 在建表时包含 `corrected_by`、`corrected_at` 和 `correction_reason` 三个可空字段，`corrected_by` 通过外键关联 `user.id`。
 
 # attendance_leave 按日请假登记表
 

@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** 处理注册、登录和账号凭据的事务边界。 */
 @Service
-class AuthService {
+public class AuthService {
     private final AuthRepository users;
     private final AuthTokens tokens;
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder();
@@ -260,5 +260,23 @@ class AuthService {
      * @param identity 来自已验证 JWT 的账号主键和版本
      * @param profile 鉴权时从数据库读取的账号资料和角色
      */
-    record Session(AuthTokens.Identity identity, Profile profile) {}
+    public record Session(AuthTokens.Identity identity, Profile profile) {
+        /**
+         * 提供已验证的当前用户主键。
+         *
+         * @return JWT 主体对应的用户 ID
+         */
+        public long userId() {
+            return identity.id();
+        }
+
+        /**
+         * 使用鉴权时从用户表读取的角色判断权限。
+         *
+         * @return 当前账号是管理员或超级管理员时为 true
+         */
+        public boolean isAdministrator() {
+            return profile.role() == Role.ADMIN || profile.role() == Role.SUPER_ADMIN;
+        }
+    }
 }

@@ -1,0 +1,88 @@
+.attendance {
+  overflow-wrap: anywhere;
+}
+
+.attendance .attendance-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.attendance-toolbar h2 {
+  flex: 1;
+  margin: 0;
+}
+
+.attendance .field {
+  min-width: 0;
+}
+
+.attendance .field :is(select, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #c7d2e3;
+  border-radius: 0.5rem;
+  color: #253955;
+  background: #f2f5fa;
+  font: inherit;
+}
+
+.attendance .field textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.attendance-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attendance-list > li {
+  padding: 0.875rem;
+  border: 1px solid #d9e1ee;
+  border-radius: 0.65rem;
+}
+
+.attendance-list h3 {
+  font-size: 1rem;
+  margin: 0 0 0.35rem;
+}
+
+.attendance-list p {
+  margin: 0.35rem 0;
+}
+
+.attendance-page {
+  align-self: center;
+}
+
+.attendance-dialog {
+  box-sizing: border-box;
+  width: min(calc(100% - 2rem), 36rem);
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid #c7d2e3;
+  border-radius: 1rem;
+  color: #16213a;
+  background: #fff;
+}
+
+.attendance-dialog::backdrop {
+  background: rgb(22 33 58 / 45%);
+}
+
+.attendance-dialog .attendance-toolbar {
+  align-items: center;
+  margin-top: 0;
+}
+
+.attendance-note {
+  white-space: pre-wrap;
+}

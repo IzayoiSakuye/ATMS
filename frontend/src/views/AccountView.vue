@@ -62,7 +62,7 @@ function submitPassword() {
   <section v-if="identity && !changingPassword && !mustChangePassword" aria-labelledby="records-heading">
     <h2 id="records-heading">个人记录</h2>
     <dl class="identity">
-      <dt>出勤</dt><dd>暂无出勤数据</dd>
+      <dt>出勤</dt><dd><RouterLink :to="{ name: 'attendance' }" @click="clearFeedback">我的考勤</RouterLink></dd>
       <dt>训练</dt><dd>暂无训练数据</dd>
       <dt>比赛</dt><dd>暂无比赛数据</dd>
     </dl>

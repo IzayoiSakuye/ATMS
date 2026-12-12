@@ -50,6 +50,36 @@ export function createAuthSession() {
 
   onScopeDispose(clearSession)
 
+  /** 同一会话的接口错误可撤销会话或重新进入首改流程。 */
+  function handleSessionFailure(failure: unknown) {
+    if (!(failure instanceof ApiError) || !token.value) return
+    if (failure.status === 401 || failure.code === 'ACCOUNT_INACTIVE') {
+      clearSession()
+      error.value = auth.authErrorMessage(failure)
+    } else if (failure.code === 'PASSWORD_CHANGE_REQUIRED') {
+      mustChangePassword.value = true
+      error.value = auth.authErrorMessage(failure)
+    }
+  }
+
+  /** 使用当前有效令牌请求业务接口，隔离已结束会话的迟到响应。 */
+  async function withSession<T>(operation: (accessToken: string) => Promise<T>): Promise<T> {
+    const currentToken = token.value
+    if (!currentToken || !identity.value || mustChangePassword.value) {
+      throw new ApiError('REQUEST_ABORTED', '会话不可用于业务请求')
+    }
+    try {
+      const data = await operation(currentToken)
+      if (currentToken !== token.value || mustChangePassword.value) {
+        throw new ApiError('REQUEST_ABORTED', '会话已变化')
+      }
+      return data
+    } catch (failure) {
+      if (currentToken === token.value) handleSessionFailure(failure)
+      throw failure
+    }
+  }
+
   /** 串行执行认证操作，并处理服务端通知的会话变化。 */
   async function run(operation: () => Promise<void>) {
     if (busy.value) return
@@ -60,14 +90,7 @@ export function createAuthSession() {
       await operation()
     } catch (failure) {
       if (currentToken && token.value !== currentToken) return
-      if (failure instanceof ApiError && token.value) {
-        if (failure.status === 401 || failure.code === 'ACCOUNT_INACTIVE') {
-          clearSession()
-        }
-        if (failure.code === 'PASSWORD_CHANGE_REQUIRED') {
-          mustChangePassword.value = true
-        }
-      }
+      handleSessionFailure(failure)
       error.value = auth.authErrorMessage(failure)
     } finally {
       busy.value = false
@@ -182,6 +205,7 @@ export function createAuthSession() {
     notice: readonly(notice),
     loginUsername: readonly(loginUsername),
     clearFeedback,
+    withSession,
     signIn,
     signUp,
     retryIdentity: /** 重试读取身份，不重新提交登录凭据。 */ () => run(loadIdentity),

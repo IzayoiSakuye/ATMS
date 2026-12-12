@@ -38,6 +38,7 @@ function submitReset() {
     <h1>用户管理</h1>
     <div class="actions">
       <RouterLink :to="{ name: 'me' }" @click="clearFeedback">返回个人主页</RouterLink>
+      <RouterLink :to="{ name: 'admin-attendance' }" @click="clearFeedback">考勤管理</RouterLink>
     </div>
 
     <section aria-labelledby="users-heading">
