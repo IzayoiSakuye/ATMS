@@ -1451,7 +1451,7 @@ HTTP 200。使用上述筛选项，日期匹配 `statistic_date`，按日期降�
 - `daily_submissions` 为当日提交数，`daily_solved` 为当日去重通过题数。`rating` 为截至该日的 Rating，可独立为 `null`。`source` 为 `MANUAL` 或 `AUTO`，`updated_at` 是日报更新时间。
 - `COMPLETE` 表示两个计数均有值，手填的两个有效计数也属于此状态。`PARTIAL` 表示提交数可用，但存在缺少稳定题目 ID 的 AC 提交，`daily_solved` 返回 `null`。`MISSING` 表示旧快照缺少可确认的整日提交覆盖，两个计数、`rating`、`source` 和 `updated_at` 均为 `null`。
 - 旧快照没有日报来源时，只有在提交覆盖包含整个上海自然日（当日零点含、次日零点不含）时，才从本地已去重提交明细派生日报。Rating 覆盖也包含整日时使用旧快照的累计 Rating。派生记录的来源为 `AUTO`，更新时间取旧快照的写入时间。整日覆盖且确无提交时计数为 0。
-- 没有日报或累计快照的日期不会生成列表项，仅有刷新占位的行也不返回。今天只接受手填，自动同步只发布已结束自然日的数据。普通手动同步及定时同步继续更新日终累计并保留已有手填日报。
+- 没有日报或累计快照的日期不会生成列表项，仅有刷新占位的行也不返回。今天只接受手填，自动同步只发布已结束自然日的数据。首次回填、普通手动同步及定时同步继续更新日终累计并保留已有手填日报。跨账号记录在统计中的取值规则见[有效日报与覆盖](#有效日报与覆盖)。
 
 ### PUT /api/v1/oj-reports/daily
 
@@ -1498,7 +1498,7 @@ HTTP 200。按账号和统计日整行覆盖日报。成功后 `data` 为一个�
 
 - 同一账号同日仍在排队或执行且请求标记有效时，重复提交返回 HTTP 202 和当前 `PENDING` 或 `RUNNING` 状态。账号已有其他日期任务或普通同步时返回冲突。
 - 复用 `GET /api/v1/oj-accounts/{account_id}/sync-status` 查询绑定级任务状态。任务结束后，用同一个账号 ID 和日期重读日报。若用户在任务期间重新手填，即使同步状态最终为 `SUCCESS`，生效日报也可以仍为 `MANUAL`。
-- 仅在任务仍匹配该次请求、账号有效且本次确认了目标日完整提交覆盖并可计算两个计数时，才原子写入该日的 `AUTO` 日报。Rating 仍可为 `null`。同时按原流程更新自动数据和日终累计，其他日期的手填值继续保留。
+- 仅在任务仍匹配该次请求、账号有效且本次确认了目标日完整提交覆盖并可计算两个计数时，才原子写入该日的 `AUTO` 日报。Rating 仍可为 `null`。同一事务清除本成员、同平台、同一规范 Handle、同一日期在其他账号记录上的旧手填日报字段。累计快照沿原流程更新，其他日期和不同 Handle 的有效日报继续保留。
 - 获取失败、覆盖不足、账号标识不匹配、解绑或同日后续手填时，保留有效日报。上游及覆盖错误在状态接口的 `last_error_code`、`last_error_message` 查看。绑定标识更正使旧请求失效时，任务状态为 `FAILED`，错误码为 `INVALID_STATE_TRANSITION`。
 
 #### 错误响应（额外）
@@ -1517,7 +1517,7 @@ HTTP 200。按账号和统计日整行覆盖日报。成功后 `data` 为一个�
 
 ### 首版比赛来源与字段
 
-下文原比赛列表、详情和训练分析的自动采集契约只覆盖 `user.rating` 返回的 Rated 参赛记录，包括 Rating 差值恰好为 0 的记录。未产生 Rating 记录的比赛、虚拟参赛、赛后补题、Gym 和私有赛事不在首版个人比赛覆盖内。Rating 历史由比赛列表分页提供，曲线使用 `contest_start_at` 归属上海时区的比赛日期。比赛开始时间缺失时暂缓绘制该点。见 [Codeforces Rating 历史接口](https://codeforces.com/apiHelp/methods) 和 [RatingChange 对象](https://codeforces.com/apiHelp/objects)。
+下文原比赛列表、详情和训练分析的自动参赛记录只覆盖 `user.rating` 返回的 Rated 参赛记录，包括 Rating 差值恰好为 0 的记录。未产生 Rating 记录的比赛、虚拟参赛、Gym 和私有赛事不在原自动参赛记录范围内。训练概览可为覆盖可确认的公开 Rated 比赛补充赛中和赛后通过题数，条件见[近期比赛](#近期比赛)。Rating 历史由比赛列表分页提供，曲线使用 `contest_start_at` 归属上海时区的比赛日期。比赛开始时间缺失时暂缓绘制该点。见 [Codeforces Rating 历史接口](https://codeforces.com/apiHelp/methods) 和 [RatingChange 对象](https://codeforces.com/apiHelp/objects)。
 
 | API 字段                                                 | 来源和首版规则                                                                                                                           |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -1527,7 +1527,7 @@ HTTP 200。按账号和统计日整行覆盖日报。成功后 `data` 为一个�
 | `rating_updated_at`                                    | `ratingUpdateTimeSeconds` 转为带时区 ISO 8601，映射 `oj_contests.updated_at`，用于记录结算时间。                                                                                         |
 | `participant_type`                                     | 首版 Rated 记录为 `OFFICIAL`。                                                                                                          |
 | `contest_start_at` / `contest_end_at` / `contest_type` | 共享 `contest.list?gym=false` 元数据按 `contest_id` 匹配。开始时间取 `startTimeSeconds`，结束时间为开始时间加 `durationSeconds`，类型取 `type`。各字段缺失时为 `null`。 |
-| `solved_count` / `score` / `penalty`                   | `user.rating` 无这些值，首版保留字段并返回 `null`。P1 榜单按下文契约补充。                                                                                 |
+| `solved_count` / `score` / `penalty`                   | `user.rating` 无这些值，原比赛列表和详情保留可空字段。训练概览的 `solved_count` 可由题单和提交覆盖推导。                                                                                 |
 
 ### GET /api/v1/contests
 
@@ -2235,6 +2235,202 @@ Path: user_id；Query: start_date、end_date、status、page、page_size（可�
 | 400  | `INVALID_STATUS`     | 状态枚举非法        |
 
 ## 8. Analytics 训练分析模块
+
+### 队内只读训练查询
+
+以下三个接口使用 `Authorization: Bearer <token>`，成功返回 HTTP 200 和统一响应信封。调用方须为 `ACTIVE`。普通队员可查看本人和其他 `ACTIVE` 成员的公开训练数据，排行和趋势也只包含当前 `ACTIVE` 成员。
+
+队内投影只返回成员 ID、昵称、训练计数与覆盖、排行、Rating 和可公开展示的比赛信息。联系方式、凭证、外部账号绑定详情及原始提交均排除在投影之外。改密码、改资料、绑定或解绑、同步和填报继续按各原接口的身份与资源归属校验。本节后续的旧版个人分析契约沿用 `SELF_OR_ADMIN`，旧版全队概览和同平台排行契约沿用 `ADMIN`。旧版 `solved_change` 仍按请求区间内的稳定题目标识去重。
+
+#### 日期与错误响应
+
+三个接口的 `start_date`、`end_date` 均可省略，默认值由各接口定义。显式传参时必须成对提供，格式为 `YYYY-MM-DD`，年份范围为 1000–9999。按 `Asia/Shanghai` 自然日计算 `[start_date, end_date)`，开始日计入，结束日排除，最多 366 天。前端日期选择包含结束日，发送时将所选结束日加一个自然日。例如界面选择 12 月 10 日至 12 月 12 日，查询传 `start_date=2026-12-10&end_date=2026-12-13`。
+
+| HTTP | Code | 适用情况 |
+| --- | --- | --- |
+| 400 | `INVALID_DATE_RANGE` | 日期只提供一端、格式或日期非法、开始日不早于结束日，或区间超过 366 天。 |
+| 400 | `INVALID_REQUEST` | 路径或筛选中的成员 ID 非法，或排行分页参数非法。 |
+| 400 | `INVALID_PLATFORM` | 趋势的 `platform` 不是支持的枚举值。 |
+| 401 | `UNAUTHORIZED`、`TOKEN_EXPIRED`、`TOKEN_REVOKED` | 缺少或无法校验 Token、Token 过期或被撤销。 |
+| 403 | `ACCOUNT_INACTIVE`、`PASSWORD_CHANGE_REQUIRED` | 调用方非 `ACTIVE`，或须先修改临时密码。 |
+| 404 | `USER_NOT_FOUND` | 概览目标不存在或非 `ACTIVE`。 |
+| 500 | `INTERNAL_ERROR` | 未预期内部错误。 |
+| 503 | `SERVICE_UNAVAILABLE` | 服务或数据库暂不可用。 |
+
+成员 ID 使用无前导零的正十进制整数，最大为有符号 BIGINT 上限，JSON 响应以字符串返回。错误信封的 `data` 为 `null`。查询只读取本地已发布数据，OJ 取数失败和覆盖不足通过已知小计、缺值和覆盖字段体现。
+
+#### 有效日报与覆盖
+
+按成员、平台、外部账号标识和上海统计日选一份有效日报。Codeforces Handle 忽略大小写。同一组记录优先使用现存有效手填，其次使用可用自动日报（包括可派生的旧记录）。同等优先级取更新时间较新的记录，仍相同时取账号 ID 较大的记录。不同账号标识、平台和成员各自处理。没有独立日报的旧快照只有在整日提交覆盖可确认时，才从本地已去重的提交派生该日计数。若有缺少稳定题目 ID 的 AC，仍保留提交数，该账号的 AC 数为 `null`。累计快照的累计计数不参与日报加总。
+
+手填保存覆盖同账号同日的旧日报。首次绑定回填和普通同步保留手填，包括绑定前以相同 Handle 手填的记录。仅当本人对当前有效 Codeforces 绑定发起[指定日主动获取](#post-apiv1oj-reportsdailyrefresh)，目标自然日已经结束，本次能确认整日覆盖并得到两项计数，且请求仍有覆盖资格时，才原子发布该日自动值并清除本成员同平台、同一 Handle 当天的旧手填字段。获取失败、覆盖不足、请求绑定失效或排队后同日再次手填时，保留当时的有效值。修订前遗留的重叠记录仅有 `AUTO` 来源，无法据此确认自动值来自主动获取，统计继续优先使用有效手填。符合上述条件的日期可以重新主动获取。复用现有日报、提交和比赛数据，本次无需数据库迁移。
+
+概览的 `today`、`daily[]` 和趋势成员的 `daily[]` 共用下列字段。
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `statistic_date` | 日期字符串 | 上海统计日。 |
+| `daily_submissions`、`daily_solved` | 整数或 `null` | 将该范围内的已知日报计数相加。AC 按账号的当日报表计数相加，跨日重复通过分别计数。 |
+| `coverage` | 枚举字符串 | `COMPLETE` 表示所有纳入统计的日报两项计数均完整，`PARTIAL` 表示至少一项有已知值但整体覆盖不全，`MISSING` 表示两项均未知。 |
+| `solved_complete` | 布尔值 | 当天有日报，且纳入统计的每份有效日报的 AC 数均已知。用此字段计算 AC 覆盖天数。 |
+| `platforms` | 数组 | 每项含 `platform`、`daily_submissions`、`daily_solved`、`coverage`，按同一规则汇总该日该平台的数据。日期无记录时为 `[]`。 |
+
+`0` 表示该计数已知为零。部分覆盖时每项计数分别求已知小计，某项全部未知时该项为 `null`。平台数组只列有记录的来源，缺少某个平台时无需补零。日序列按日期升序，每个请求日均有一项。缺日报的日期返回 `MISSING`、两个 `null` 和 `solved_complete=false`。
+
+### GET /api/v1/analytics/training/users/{user_id}/overview
+
+#### Request
+
+路径参数 `user_id` 必填。查询参数 `start_date` 和 `end_date` 只限定 `daily`。省略时返回截至上海今天的 84 天，包含今天。独立的 `today` 始终返回今天，即使今天在所查日期区间外。
+
+#### Response（data）
+
+`totals` 汇总截至今天的全部可用历史日报。两个总计分别加总该指标的已知日报值，全无已知值时为 `null`。`recorded_days` 统计至少一项计数已知的天数（含部分覆盖），`covered_days` 统计 `solved_complete=true` 的天数。`recent_contests` 独立于日期筛选，无符合条件记录时为 `[]`。
+
+假设上海今天为 2026-12-13，请求 `/api/v1/analytics/training/users/1001/overview?start_date=2026-12-12&end_date=2026-12-13`。
+
+```json
+{
+    "user_id": "1001",
+    "nickname": "Example",
+    "start_date": "2026-12-12",
+    "end_date": "2026-12-13",
+    "totals": {
+        "total_submissions": 8,
+        "total_daily_solved": 3,
+        "recorded_days": 1,
+        "covered_days": 0
+    },
+    "today": {
+        "statistic_date": "2026-12-13",
+        "daily_submissions": null,
+        "daily_solved": null,
+        "coverage": "MISSING",
+        "solved_complete": false,
+        "platforms": []
+    },
+    "daily": [
+        {
+            "statistic_date": "2026-12-12",
+            "daily_submissions": 8,
+            "daily_solved": 3,
+            "coverage": "PARTIAL",
+            "solved_complete": false,
+            "platforms": [
+                {"platform": "CODEFORCES", "daily_submissions": 3, "daily_solved": null, "coverage": "PARTIAL"},
+                {"platform": "ATCODER", "daily_submissions": 5, "daily_solved": 3, "coverage": "COMPLETE"}
+            ]
+        }
+    ],
+    "recent_contests": [
+        {
+            "platform": "CODEFORCES",
+            "contest_name": "Example Round",
+            "contest_date": "2026-12-10",
+            "contest_url": "https://codeforces.com/contest/1900",
+            "solved_count": 2,
+            "total_problems": 5,
+            "upsolved_count": 1,
+            "pending_count": 2,
+            "contest_rank": 1200,
+            "rating_change": 0,
+            "upsolved_covered_until": "2026-12-12T16:00:00Z"
+        }
+    ]
+}
+```
+
+#### 近期比赛
+
+- 按实际比赛日期倒序，同日按已知开始时间倒序，最多三场。手填取登记的比赛日期，自动记录取开始时刻的上海日期。未来比赛排除。自动记录须为核验账号下已发布的 Rated 记录，开始时刻须落在该账号已确认的提交覆盖内且早于解绑时间。时间或归属不足以满足这些条件时，自动记录不进入列表。
+- `contest_url` 为可公开展示的绝对 HTTP(S) 地址，须有有效主机且无用户凭证。没有合格地址时为 `null`。Codeforces 正式自动记录有可识别的比赛 ID 时使用官方比赛链接。
+- 自动记录与手填仅在同一 Codeforces 账号记录、同一比赛日、手填链接指向对应官方比赛且已填标识相符时归并。比赛身份、名次和 Rating 沿用自动记录。自动数值不足以算出待补题数时，可采用同场手填中能计算出待补题数的一组计数。若自动赛中 AC 缺失，也可采用匹配的手填赛中 AC 及其所在的一组计数。
+- `solved_count` 为赛中 AC，`upsolved_count` 为赛后新增 AC。三个计数均已知、非负且赛中与赛后 AC 之和不超过 `total_problems` 时，`pending_count = total_problems - solved_count - upsolved_count`，否则为 `null`。名次可为 `null`。有赛前和赛后 Rating 时，`rating_change` 为赛后减赛前，可为负数或 0，缺任一值时为 `null`。
+- 同步对每个账号最多尝试补足最近三场符合提交覆盖条件的 Rated 公开比赛题单，沿用现有上游限流及共享缓存。有效比赛起止时间须落在同步可确认的范围内。按稳定题目 ID 去重，赛中只计正式参赛的 AC，赛后移除已在赛中 AC 的题目。题单不可用、题目归属不可确认或未终判仍影响计数时，相应指标为 `null`。自动赛后计数有值时，`upsolved_covered_until` 给出提交覆盖的排除终点，为带时区 ISO 8601 字符串。手填计数没有该自动覆盖终点，返回 `null`。
+
+### GET /api/v1/analytics/training/rankings
+
+#### Request
+
+| 查询参数 | 默认值 | 规则 |
+| --- | --- | --- |
+| `start_date`、`end_date` | 上海当天至次日 | 可查一天或多日。 |
+| `page` | `1` | 正整数，最大 2147483647。 |
+| `page_size` | `20` | 1–100。 |
+
+#### Response（data）
+
+每名当前 `ACTIVE` 成员有一行。`daily_solved` 为区间内各日 AC 的已知小计，无已知 AC 时为 `null`。`covered_days` 为 AC 完整天数，`expected_days` 为区间日数，两者相等时 `data_complete=true` 并给出正式 `rank`。缺覆盖的成员保留已知计数和覆盖天数，`rank=null`。
+
+完整成员排在前面。同组按 AC 降序，未知值置后，同值按成员 ID 数值升序。完整成员同分共享名次，例如 1、1、3。先对全榜排名再分页，跨页并列名次相同。`total` 和 `total_pages` 包含无正式名次的成员，越界页返回空 `items`。
+
+以下示例含两名并列第一的成员，另一名覆盖不完整的成员在第 2 页。请求 `/api/v1/analytics/training/rankings?start_date=2026-12-12&end_date=2026-12-13&page=1&page_size=2`。
+
+```json
+{
+    "start_date": "2026-12-12",
+    "end_date": "2026-12-13",
+    "items": [
+        {"user_id": "1002", "nickname": "Member A", "daily_solved": 0, "covered_days": 1, "expected_days": 1, "data_complete": true, "rank": 1},
+        {"user_id": "1003", "nickname": "Member B", "daily_solved": 0, "covered_days": 1, "expected_days": 1, "data_complete": true, "rank": 1}
+    ],
+    "page": 1,
+    "page_size": 2,
+    "total": 3,
+    "total_pages": 2
+}
+```
+
+### GET /api/v1/analytics/training/trends
+
+#### Request
+
+| 查询参数 | 默认值 | 规则 |
+| --- | --- | --- |
+| `start_date`、`end_date` | 最近七个已结束的上海自然日 | 排除结束日默认为上海今天。 |
+| `platform` | `CODEFORCES` | 只筛选 Rating 曲线。支持 `CODEFORCES`、`LUOGU`、`NOWCODER`、`ATCODER`、`LEETCODE`、`HUTOJ`、`QOJ`、`OTHER`，区分大小写。 |
+| `user_id` | 所有当前 `ACTIVE` 成员 | 重复参数可筛选多名成员，例如 `user_id=1001&user_id=1002`。重复 ID 只返回一次，不存在或非 `ACTIVE` 的 ID 跳过。 |
+
+#### Response（data）
+
+`members` 按成员 ID 数值升序，无匹配成员时为 `[]`。成员的 `daily` 始终汇总各 OJ，每日可查看各 OJ 的已知贡献与覆盖。
+
+`rating_before` 为区间开始日前最近可用且归属明确的 Rating 观测值，没有基准时为 `null`。Codeforces 使用已同步的 Rated 成绩，按比赛开始日归属，使用结算后的 Rating。该观测须在其账号的 Rating 覆盖内并早于解绑，作为基准时还要求覆盖抵达区间起点。其他平台使用明确填写的日报 Rating。
+
+`rating_trend` 每日一项，按日期升序。若有基准，只使用同一账号的观测。无基准时仍可返回当日归属明确的 `rating`，`rating_change` 为 `null`。同日有多条同账号观测时使用最新一条，有冲突的账号归属或无观测时留空。观测和基准均已知时，`rating_change` 为当日 Rating 减 `rating_before`。缺值保留为 `null`，折线不补点。
+
+请求 `/api/v1/analytics/training/trends?start_date=2026-12-12&end_date=2026-12-13&platform=ATCODER&user_id=1004`。
+
+```json
+{
+    "start_date": "2026-12-12",
+    "end_date": "2026-12-13",
+    "platform": "ATCODER",
+    "members": [
+        {
+            "user_id": "1004",
+            "nickname": "Member C",
+            "daily": [
+                {
+                    "statistic_date": "2026-12-12",
+                    "daily_submissions": 6,
+                    "daily_solved": 2,
+                    "coverage": "COMPLETE",
+                    "solved_complete": true,
+                    "platforms": [
+                        {"platform": "CODEFORCES", "daily_submissions": 4, "daily_solved": 2, "coverage": "COMPLETE"},
+                        {"platform": "ATCODER", "daily_submissions": 2, "daily_solved": 0, "coverage": "COMPLETE"}
+                    ]
+                }
+            ],
+            "rating_before": null,
+            "rating_trend": [
+                {"statistic_date": "2026-12-12", "rating": 1200, "rating_change": null}
+            ]
+        }
+    ]
+}
+```
 
 ### GET /api/v1/analytics/users/{user_id}/overview
 
