@@ -30,11 +30,15 @@ CREATE TABLE attendance_records (
     check_in_at DATETIME(3) NULL,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    corrected_by BIGINT NULL,
+    corrected_at DATETIME(3) NULL,
+    correction_reason VARCHAR(512) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_attendance_session_user UNIQUE (session_id, user_id),
     INDEX idx_attendance_user_session (user_id, session_id),
     CONSTRAINT fk_attendance_record_user FOREIGN KEY (user_id) REFERENCES `user` (id),
     CONSTRAINT fk_attendance_record_session FOREIGN KEY (session_id) REFERENCES attendance_session (id),
+    CONSTRAINT fk_attendance_record_corrected_by FOREIGN KEY (corrected_by) REFERENCES `user` (id),
     CONSTRAINT ck_attendance_record_status CHECK (
         (status IN ('PRESENT', 'LATE') AND check_in_at IS NOT NULL)
         OR (status IN ('PENDING', 'ABSENT', 'LEAVE') AND check_in_at IS NULL)
@@ -50,15 +54,4 @@ CREATE TABLE attendance_leave (
     PRIMARY KEY (id),
     CONSTRAINT uk_attendance_leave_user_date UNIQUE (user_id, leave_date),
     CONSTRAINT fk_attendance_leave_user FOREIGN KEY (user_id) REFERENCES `user` (id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
-
-CREATE TABLE attendance_record_correction (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    record_id BIGINT NOT NULL,
-    operator_id BIGINT NOT NULL,
-    corrected_at DATETIME(3) NOT NULL,
-    reason VARCHAR(512) NOT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT fk_attendance_correction_record FOREIGN KEY (record_id) REFERENCES attendance_records (id),
-    CONSTRAINT fk_attendance_correction_operator FOREIGN KEY (operator_id) REFERENCES `user` (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
