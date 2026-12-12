@@ -7,6 +7,7 @@ import { roleLabels, statusLabels } from './identityLabels.ts'
 import CodeforcesPanel from './oj/CodeforcesPanel.vue'
 import ContestReportsPanel from './oj/ContestReportsPanel.vue'
 import DailyReportsPanel from './oj/DailyReportsPanel.vue'
+import PersonalTraining from './training/PersonalTraining.vue'
 
 const {
   identity, busy, mustChangePassword, canManageUsers, retryIdentity, updatePassword, signOut, clearFeedback,
@@ -61,6 +62,8 @@ function submitPassword() {
     <p v-else-if="busy" role="status">正在读取身份…</p>
     <button v-else type="button" @click="retryIdentity">重新读取身份</button>
   </section>
+
+  <PersonalTraining v-if="identity && !changingPassword && !mustChangePassword" :user-id="identity.id" />
 
   <section v-if="identity && !changingPassword && !mustChangePassword" aria-labelledby="records-heading">
     <h2 id="records-heading">个人记录</h2>

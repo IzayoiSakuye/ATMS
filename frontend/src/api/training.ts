@@ -1,0 +1,100 @@
+import type { ReportPlatform } from './ojReports.ts'
+import { ojRequest } from './oj.ts'
+
+type Coverage = 'COMPLETE' | 'PARTIAL' | 'MISSING'
+
+export interface TrainingDates {
+  start_date: string
+  end_date: string
+}
+
+export interface TrainingDay {
+  statistic_date: string
+  daily_submissions: number | null
+  daily_solved: number | null
+  coverage: Coverage
+  solved_complete: boolean
+  platforms: {
+    platform: ReportPlatform
+    daily_submissions: number | null
+    daily_solved: number | null
+    coverage: Coverage
+  }[]
+}
+
+export interface RecentContest {
+  platform: ReportPlatform
+  contest_name: string
+  contest_date: string
+  contest_url: string | null
+  solved_count: number | null
+  total_problems: number | null
+  upsolved_count: number | null
+  pending_count: number | null
+  contest_rank: number | null
+  rating_change: number | null
+  upsolved_covered_until: string | null
+}
+
+interface Member {
+  user_id: string
+  nickname: string
+}
+
+export interface TrainingOverview extends TrainingDates, Member {
+  totals: {
+    total_submissions: number | null
+    total_daily_solved: number | null
+    recorded_days: number
+    covered_days: number
+  }
+  today: TrainingDay
+  daily: TrainingDay[]
+  recent_contests: RecentContest[]
+}
+
+interface Rankings extends TrainingDates {
+  items: (Member & {
+    daily_solved: number | null
+    covered_days: number
+    expected_days: number
+    data_complete: boolean
+    rank: number | null
+  })[]
+  page: number
+  page_size: number
+  total: number
+  total_pages: number
+}
+
+interface Trends extends TrainingDates {
+  platform: ReportPlatform
+  members: (Member & {
+    daily: TrainingDay[]
+    rating_before: number | null
+    rating_trend: {
+      statistic_date: string
+      rating: number | null
+      rating_change: number | null
+    }[]
+  })[]
+}
+
+export function getTrainingOverview(token: string, signal: AbortSignal, userId: string) {
+  return ojRequest<TrainingOverview>(
+    `/analytics/training/users/${encodeURIComponent(userId)}/overview`, token, { signal },
+  )
+}
+
+export function getTrainingRankings(token: string, signal: AbortSignal, dates: TrainingDates, page: number) {
+  const query = new URLSearchParams({ ...dates, page: String(page) })
+  return ojRequest<Rankings>(`/analytics/training/rankings?${query}`, token, { signal })
+}
+
+export function getTrainingTrends(
+  token: string, signal: AbortSignal, dates: TrainingDates, platform: ReportPlatform, memberIds: string[],
+) {
+  const query = new URLSearchParams({ ...dates, platform })
+  for (const id of memberIds) query.append('user_id', id)
+  return ojRequest<Trends>(`/analytics/training/trends?${query}`, token, { signal })
+}
