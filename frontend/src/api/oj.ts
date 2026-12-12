@@ -93,7 +93,7 @@ export function ojErrorMessage(error: unknown): string {
   return authErrorMessage(error)
 }
 
-async function ojRequest<T>(path: `/${string}`, token: string, options: RequestInit): Promise<T> {
+export async function ojRequest<T>(path: `/${string}`, token: string, options: RequestInit): Promise<T> {
   const data = await request<T>(path, options, token)
   if (data == null) throw new ApiError('INVALID_RESPONSE', 'OJ 响应缺少数据')
   return data
@@ -107,8 +107,9 @@ export function listOjPlatforms(token: string, signal: AbortSignal) {
   return ojRequest<OjPlatform[]>('/oj-platforms', token, { signal })
 }
 
-export function listOjAccounts(token: string, userId: string, signal: AbortSignal) {
-  return ojRequest<OjAccount[]>(userAccountsPath(userId), token, { signal })
+export function listOjAccounts(token: string, userId: string, signal: AbortSignal, includeUnbound = false) {
+  const path = userAccountsPath(userId)
+  return ojRequest<OjAccount[]>(includeUnbound ? `${path}?include_unbound=true` : path, token, { signal })
 }
 
 export function bindCodeforces(token: string, userId: string, identifier: string, signal: AbortSignal) {

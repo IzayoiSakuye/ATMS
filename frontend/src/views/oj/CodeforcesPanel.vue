@@ -109,6 +109,7 @@ function confirmUnbind() {
       <p v-else-if="platform === null" class="hint">当前服务未开放 Codeforces 绑定。</p>
     </template>
   </section>
+  <slot :binding="account" :refresh-binding="refresh" />
 </template>
 
 <style scoped>

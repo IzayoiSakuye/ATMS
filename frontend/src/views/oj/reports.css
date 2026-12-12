@@ -1,0 +1,63 @@
+.oj-reports {
+  border-top: 1px solid #d9e1ee;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+}
+
+.oj-reports h3,
+.oj-reports h4 {
+  margin: 0 0 0.75rem;
+}
+
+.oj-reports .report-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  flex-wrap: wrap;
+}
+
+.oj-reports .report-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+}
+
+.oj-reports .report-fields input,
+.oj-reports .report-fields select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.oj-reports .report-fields select {
+  border: 1px solid #b8c5da;
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.7rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.oj-reports .report-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.oj-reports .report-item {
+  border: 1px solid #d9e1ee;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.oj-reports .report-item p {
+  margin: 0.35rem 0 0;
+}
+
+.oj-reports .report-form,
+.oj-reports .report-refresh {
+  margin-top: 1rem;
+}
