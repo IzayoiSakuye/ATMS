@@ -527,6 +527,7 @@ Path: user_id（字符串 ID）。
 | HTTP | Code                      | Description |
 | ---- | ------------------------- | ----------- |
 | 409  | `USERNAME_ALREADY_EXISTS` | 登录用户名重复     |
+| 409  | `CONTEST_ALREADY_REPORTED`    | 账号、参赛方式和外部比赛 ID 的手填补录重复 |
 | 409  | `EMAIL_ALREADY_EXISTS`    | 邮箱重复        |
 | 400  | `INVALID_PASSWORD`        | 新密码不符合密码规则  |
 | 400  | `INVALID_ROLE`            | 角色枚举非法      |
@@ -735,7 +736,7 @@ Codeforces 响应成功时读取 `result`。处理限流时识别上游 `FAILED`
 
 #### 业务规则
 
-1. 首版列表只有 `CODEFORCES`。`STATISTIC` 由系统本地聚合，`CONTEST` 对应 Rated 比赛记录，`RATING` 对应 Rating 历史。
+1. 平台发现列表只返回 `CODEFORCES`，用于发现绑定和自动同步能力。`STATISTIC` 由系统本地聚合，`CONTEST` 对应 Rated 比赛记录，`RATING` 对应 Rating 历史。日报和比赛补录使用[填报平台枚举](#fr-07-本人-oj-填报约定)。
 2. 账号预览为 P1 可选入口。绑定仍使用 `PROFILE` 能力核验账号。
 
 #### 错误响应（额外）
@@ -1112,6 +1113,8 @@ Path: account_id。
 
 ### 每日快照与区间
 
+本节保留历史训练查询的目标契约。FR-07 后端基线已提供下文的日终累计 `latest` 和本人日报接口。统计区间、历史提交、过题及原比赛列表和详情仍按待接入接口描述。
+
 - 统计时区为 `Asia/Shanghai`，周从周一开始，月按自然月。日期使用左闭右开区间。当前未结束日不发布日终快照。查询当前周/月时，前端将统计结束日期截到已成功覆盖的日期边界，并标明实际截止时间。
 - 快照截至 `statistic_date` 次日零点。累计过题和累计提交只反映该绑定已覆盖的数据。快照 Rating 使用截点前最后一场可归属且已结算比赛的 `new_rating`，以比赛开始时间排序。无可用基准时返回 `null`。
 - `source=AUTO`。`updated_at` 是快照实际写入时间。
@@ -1233,7 +1236,7 @@ Path: user_id；Query: platform（可选）。
 #### 业务规则
 
 1. 读取当前 ACTIVE Codeforces 绑定最新已发布的日终快照，保留实际 `statistic_date`。无快照时 `platforms=[]`、累计总量为 `null`、`data_complete=false`。
-2. 数据仅反映该绑定已确认覆盖的累计训练量。对应快照累计字段无法确认时返回 `null`。
+2. 数据仅反映该绑定已确认覆盖的累计训练量。对应快照累计字段无法确认时返回 `null`。查询只选已有累计来源 `oj_statistic.source` 的行，仅含日报或刷新占位的统计日不参与选择。
 
 #### 错误响应（额外）
 
@@ -1390,11 +1393,131 @@ Path: account_id；Query: start_date、end_date、difficulty、tag、page、page
 | 404  | `OJ_ACCOUNT_NOT_FOUND` | 本地 OJ 账号不存在   |
 | 400  | `INVALID_DATE_RANGE`   | 日期区间非法或超过允许范围 |
 
+### FR-07 本人 OJ 填报约定
+
+日报和比赛补录的 `platform` 采用以下区分大小写的枚举。
+
+| 值 | 显示名称 |
+| --- | --- |
+| `CODEFORCES` | Codeforces |
+| `LUOGU` | 洛谷 |
+| `NOWCODER` | 牛客 |
+| `ATCODER` | AtCoder |
+| `LEETCODE` | LeetCode |
+| `HUTOJ` | HUTOJ |
+| `QOJ` | QOJ |
+| `OTHER` | 其他 |
+
+`OTHER` 统一显示为「其他」，请求无需也不能附加自定义平台名。以上枚举用于手工填报及其列表筛选，平台发现、自动核验绑定和自动同步目前覆盖 Codeforces。
+
+六个接口均需有效的 Bearer JWT，使用 JWT 中的成员 ID 查询和写入。管理员也只操作自己的填报。内部 ID 使用正十进制 BIGINT 字符串。JSON 请求和响应使用蛇形字段。
+
+`PUT daily` 和 `POST contests` 通过 `platform`、`oj_username` 选择填报账号。用户名去首尾空白后为 1–128 个字符，不允许内部空白、控制字符、冒号、分号、斜杠或反斜杠。同一成员若有匹配 Handle 的有效核验绑定，优先复用其 ID。否则按成员、平台和用户名复用或创建手填账号。Codeforces 匹配忽略大小写，其他平台手填用户名区分大小写。既有手填记录及旧绑定历史仍归原账号 ID。
+
+两个 GET 列表均返回 `data` 数组，无分页。以下筛选项各自可选，可以组合使用。
+
+| 参数 | 说明 |
+| --- | --- |
+| `platform` | 上表枚举。 |
+| `account_id` | 本人账号的内部 ID，可筛选自己的历史绑定。没有符合条件的记录时返回 `[]`，包括 ID 不存在或归属其他成员。 |
+| `date_from` | 最早日期，包含该日。 |
+| `date_to` | 最晚日期，包含该日。可以和 `date_from` 相等，以查询单日。 |
+
+日期格式为 `YYYY-MM-DD`，年份范围为 1000–9999。两个日期筛选项均提供时，`date_from > date_to` 返回 HTTP 400 `INVALID_DATE_RANGE`。日期格式、年份或 ID 非法返回 HTTP 400 `INVALID_REQUEST`，平台枚举非法返回 HTTP 400 `INVALID_PLATFORM`。
+
+### GET /api/v1/oj-reports/daily
+
+HTTP 200。使用上述筛选项，日期匹配 `statistic_date`，按日期降序、同日按账号 ID 升序返回。每个账号、每个统计日最多一条生效日报。
+
+#### Response（data）
+
+```json
+[
+    {
+        "account_id": "2001",
+        "platform": "CODEFORCES",
+        "oj_username": "example_handle",
+        "statistic_date": "2026-12-10",
+        "daily_submissions": 5,
+        "daily_solved": 2,
+        "rating": null,
+        "source": "MANUAL",
+        "updated_at": "2026-12-11T03:20:00Z",
+        "coverage": "COMPLETE"
+    }
+]
+```
+
+- `daily_submissions` 为当日提交数，`daily_solved` 为当日去重通过题数。`rating` 为截至该日的 Rating，可独立为 `null`。`source` 为 `MANUAL` 或 `AUTO`，`updated_at` 是日报更新时间。
+- `COMPLETE` 表示两个计数均有值，手填的两个有效计数也属于此状态。`PARTIAL` 表示提交数可用，但存在缺少稳定题目 ID 的 AC 提交，`daily_solved` 返回 `null`。`MISSING` 表示旧快照缺少可确认的整日提交覆盖，两个计数、`rating`、`source` 和 `updated_at` 均为 `null`。
+- 旧快照没有日报来源时，只有在提交覆盖包含整个上海自然日（当日零点含、次日零点不含）时，才从本地已去重提交明细派生日报。Rating 覆盖也包含整日时使用旧快照的累计 Rating。派生记录的来源为 `AUTO`，更新时间取旧快照的写入时间。整日覆盖且确无提交时计数为 0。
+- 没有日报或累计快照的日期不会生成列表项，仅有刷新占位的行也不返回。今天只接受手填，自动同步只发布已结束自然日的数据。普通手动同步及定时同步继续更新日终累计并保留已有手填日报。
+
+### PUT /api/v1/oj-reports/daily
+
+HTTP 200。按账号和统计日整行覆盖日报。成功后 `data` 为一个与上方单项同结构的对象，`source` 为 `MANUAL`。
+
+#### Request
+
+```json
+{
+    "platform": "CODEFORCES",
+    "oj_username": "example_handle",
+    "statistic_date": "2026-12-10",
+    "daily_submissions": 5,
+    "daily_solved": 2,
+    "rating": null
+}
+```
+
+- `statistic_date` 省略或为 `null` 时取当前上海日期。可保存今天及历史日期，未来日期返回 HTTP 400 `INVALID_REQUEST`。
+- 两个计数均为必填整数，满足 `0 ≤ daily_solved ≤ daily_submissions`。`rating` 必须出现，可为整数或显式 `null`。缺失或非法 JSON 字段返回 HTTP 400 `INVALID_REQUEST`，非法账号标识返回 HTTP 400 `INVALID_IDENTIFIER`，非法平台返回 HTTP 400 `INVALID_PLATFORM`。
+- 再次保存覆盖当日手填或自动日报，并清除该日尚有效的主动获取标记。无待刷新标记时，相同手填值重放保留原更新时间。
+
+### POST /api/v1/oj-reports/daily/refresh
+
+对本人的有效核验 Codeforces 绑定提交指定日主动获取。目标必须是已结束的上海自然日。
+
+#### Request
+
+```json
+{
+    "account_id": "2001",
+    "statistic_date": "2026-12-10"
+}
+```
+
+#### Response（data，HTTP 202）
+
+```json
+{
+    "account_id": "2001",
+    "sync_status": "PENDING"
+}
+```
+
+- 同一账号同日仍在排队或执行且请求标记有效时，重复提交返回 HTTP 202 和当前 `PENDING` 或 `RUNNING` 状态。账号已有其他日期任务或普通同步时返回冲突。
+- 复用 `GET /api/v1/oj-accounts/{account_id}/sync-status` 查询绑定级任务状态。任务结束后，用同一个账号 ID 和日期重读日报。若用户在任务期间重新手填，即使同步状态最终为 `SUCCESS`，生效日报也可以仍为 `MANUAL`。
+- 仅在任务仍匹配该次请求、账号有效且本次确认了目标日完整提交覆盖并可计算两个计数时，才原子写入该日的 `AUTO` 日报。Rating 仍可为 `null`。同时按原流程更新自动数据和日终累计，其他日期的手填值继续保留。
+- 获取失败、覆盖不足、账号标识不匹配、解绑或同日后续手填时，保留有效日报。上游及覆盖错误在状态接口的 `last_error_code`、`last_error_message` 查看。绑定标识更正使旧请求失效时，任务状态为 `FAILED`，错误码为 `INVALID_STATE_TRANSITION`。
+
+#### 错误响应（额外）
+
+| HTTP | Code | 情形 |
+| --- | --- | --- |
+| 400 | `INVALID_DATE_RANGE` | 日期缺失、为 `null`、年份小于 1000，或为当天及以后。日期格式非法时使用 `INVALID_REQUEST`。 |
+| 404 | `OJ_ACCOUNT_NOT_FOUND` | 账号不存在、属于他人，或只是手填账号。 |
+| 409 | `ACCOUNT_UNBOUND` | 本人的核验绑定已解绑。 |
+| 409 | `SYNC_IN_PROGRESS` | 绑定已有同步任务且无法复用该日请求。 |
+| 429 | `RATE_LIMITED` | 达到手动同步触发限额。 |
+
+后台判断目标日超出绑定归集窗口或无法计算完整计数时，状态可为 `FAILED` 且 `last_error_code=DAILY_COVERAGE_INCOMPLETE`，状态查询的 HTTP 响应仍为 200。
+
 ## 6. OJ Contest 模块
 
 ### 首版比赛来源与字段
 
-首版个人比赛列表、详情和训练分析中的比赛计数只覆盖 `user.rating` 返回的 Rated 参赛记录，包括 Rating 差值恰好为 0 的记录。未产生 Rating 记录的比赛、虚拟参赛、赛后补题、Gym 和私有赛事不在首版个人比赛覆盖内。Rating 历史由比赛列表分页提供，曲线使用 `contest_start_at` 归属上海时区的比赛日期。比赛开始时间缺失时暂缓绘制该点。见 [Codeforces Rating 历史接口](https://codeforces.com/apiHelp/methods) 和 [RatingChange 对象](https://codeforces.com/apiHelp/objects)。
+下文原比赛列表、详情和训练分析的自动采集契约只覆盖 `user.rating` 返回的 Rated 参赛记录，包括 Rating 差值恰好为 0 的记录。未产生 Rating 记录的比赛、虚拟参赛、赛后补题、Gym 和私有赛事不在首版个人比赛覆盖内。Rating 历史由比赛列表分页提供，曲线使用 `contest_start_at` 归属上海时区的比赛日期。比赛开始时间缺失时暂缓绘制该点。见 [Codeforces Rating 历史接口](https://codeforces.com/apiHelp/methods) 和 [RatingChange 对象](https://codeforces.com/apiHelp/objects)。
 
 | API 字段                                                 | 来源和首版规则                                                                                                                           |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -1510,6 +1633,7 @@ Path: record_id（本地 oj_contest_record.id，非外部比赛 ID）。
 
 | HTTP | Code                | Description |
 | ---- | ------------------- | ----------- |
+| 404  | `CONTEST_REPORT_NOT_FOUND`    | 本人的比赛补录不存在 |
 | 404  | `CONTEST_NOT_FOUND` | 本地未找到指定比赛记录 |
 
 ### GET /api/v1/oj-platforms/{platform}/contests/{contest_id}/standings
@@ -1567,6 +1691,99 @@ Path: platform、contest_id（外部字符串标识）；Query: participant_type
 | 502  | `OJ_INVALID_RESPONSE`       | 上游响应无法解析或结构不合法      |
 | 503  | `OJ_RATE_LIMITED`           | Codeforces 限流       |
 | 504  | `OJ_API_TIMEOUT`            | Codeforces 请求超时     |
+
+### GET /api/v1/oj-reports/contests
+
+HTTP 200。使用[本人填报筛选项](#fr-07-本人-oj-填报约定)，日期匹配 `contest_date`。只返回本人的 `MANUAL` 比赛补录，按比赛日期降序、同日按内部记录 ID 降序。
+
+#### Response（data）
+
+```json
+[
+    {
+        "report_id": "3010",
+        "account_id": "2001",
+        "platform": "CODEFORCES",
+        "oj_username": "example_handle",
+        "contest_id": null,
+        "contest_name": "训练赛",
+        "contest_date": "2026-12-10",
+        "contest_start_at": null,
+        "contest_end_at": null,
+        "participant_type": "UNKNOWN",
+        "solved_count": 2,
+        "total_problems": 5,
+        "contest_rank": null,
+        "penalty": null,
+        "score": null,
+        "old_rating": null,
+        "new_rating": null,
+        "contest_url": "https://example.org/contests/training",
+        "upsolved_count": 0,
+        "source": "MANUAL",
+        "updated_at": "2026-12-11T03:23:00Z"
+    }
+]
+```
+
+`report_id` 是补录的系统主键，用于更正；`contest_id` 是可空的外部赛事标识。`updated_at` 是补录写入时间。
+
+### POST /api/v1/oj-reports/contests
+
+HTTP 201。通过 `platform`、`oj_username` 确定填报账号。成功后 `data` 为一个与上方单项同结构的对象。
+
+#### Request
+
+```json
+{
+    "platform": "CODEFORCES",
+    "oj_username": "example_handle",
+    "contest_name": "训练赛",
+    "contest_date": "2026-12-10",
+    "solved_count": 2,
+    "total_problems": 5,
+    "contest_url": "https://example.org/contests/training"
+}
+```
+
+| 比赛字段 | 校验与缺省值 |
+| --- | --- |
+| `contest_name` | 必填字符串，去首尾空白后 1–256 个字符。 |
+| `contest_date` | 必填上海比赛日期，`YYYY-MM-DD`，年份 1000–9999。 |
+| `contest_id` | 可空外部 ID，提供时去首尾空白后 1–128 个字符。 |
+| `contest_start_at`、`contest_end_at` | 可空的带时区 ISO 8601 时间。开始时刻的上海日期须与 `contest_date` 一致，结束时刻不得早于开始时刻，保存到毫秒。 |
+| `participant_type` | 取公共 `ParticipantType` 枚举，省略或为 `null` 时使用 `UNKNOWN`。 |
+| `solved_count`、`total_problems`、`penalty` | 可空的非负整数。 |
+| `upsolved_count` | 非负整数，省略或为 `null` 时取 0。已知总题数时，赛中通过数（未知时按 0 校验）加赛后补题数不得超过总题数。 |
+| `contest_rank` | 可空，提供时为大于等于 1 的整数。 |
+| `score` | 可空数字，绝对值小于 100000000，最多 4 位小数（不计末尾的零）。 |
+| `old_rating`、`new_rating` | 可空整数。 |
+| `contest_url` | 可空，若提供则须为去首尾空白后最多 2048 个字符、含主机且不含用户信息的绝对 HTTP(S) URL。 |
+
+相同账号、同参赛方式的同一非空外部 ID 只能有一条手填比赛。外部 ID 缺失时，同名同日可以分别创建。赛后补题数独立于赛中成绩，保存时不会叠加到日报。自动 Rating 采集仅使用自动比赛。
+
+### PATCH /api/v1/oj-reports/contests/{report_id}
+
+HTTP 200。路径使用 `report_id`。只接受上表中的比赛字段，按合并后的完整记录执行同一校验。省略字段保留原值，显式 `null` 清空可空字段或恢复上表缺省值。`account_id`、`platform`、`oj_username`、`report_id`、`source` 和 `updated_at` 均不可写。成功后 `data` 为更新后的完整补录对象。规范化后的值无变化时保留原更新时间。
+
+#### Request
+
+```json
+{
+    "upsolved_count": 1,
+    "contest_url": null
+}
+```
+
+#### 比赛写入错误
+
+| HTTP | Code | 情形 |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | 请求字段、类型、路径 ID 或合并后的比赛数据非法。 |
+| 400 | `INVALID_IDENTIFIER` | 创建时 OJ 用户名格式非法。 |
+| 400 | `INVALID_PLATFORM` | 创建时平台不在填报枚举中。 |
+| 404 | `CONTEST_REPORT_NOT_FOUND` | 更正目标不存在、属于其他成员或是自动比赛记录。 |
+| 409 | `CONTEST_ALREADY_REPORTED` | 同账号、参赛方式和非空外部 ID 已有手填补录。 |
 
 ## 7. Attendance 考勤模块
 

@@ -47,57 +47,63 @@
 
 # oj_account OJ账号表
 
+FR-07 使用 Flyway `V4__add_oj_reports.sql` 扩展 `oj_account`、`oj_statistic` 和 `oj_contests`，再由 `V5__add_oj_daily_refresh_request.sql` 增加主动获取标记。V1–V3 保留。
+
 | 字段                   | 类型           | 说明               |
 | -------------------- | ------------ | ---------------- |
-| `id`                 | BIGINT       | PK，内部账号 ID       |
+| `id`                 | BIGINT       | PK，绑定或手填账号的内部 ID |
 | `user_id`            | BIGINT       | FK，所属用户          |
 | `platform`           | VARCHAR(32)  | OJ 平台            |
 | `identifier` | VARCHAR(128) | 用户输入的账号标识 |
-| `oj_username` | VARCHAR(128) | 平台返回的规范 Handle，非空 |
+| `oj_username` | VARCHAR(128) | 核验后的规范 Handle 或手填用户名，非空 |
+| `account_kind` | ENUM | `VERIFIED` 或 `MANUAL`，非空，迁移及默认值为 `VERIFIED` |
 | `oj_user_id`         | VARCHAR(128) | 平台的用户 ID，可空 |
 | `current_rating`     | INT          | 当前Rating，可空      |
 | `max_rating`         | INT          | 历史最高Rating，可空    |
 | `rating_title`       | VARCHAR(32)  | Rating对应的头衔      |
-| `created_at`         | DATETIME     | 绑定时间             |
-| `updated_at`         | DATETIME     | 更新时间             |
-| `unbound_at`         | DATETIME     | 解绑时间，可空          |
+| `created_at`         | DATETIME(3)  | 账号记录创建时间 |
+| `updated_at`         | DATETIME(3)  | 更新时间 |
+| `unbound_at`         | DATETIME(3)  | 解绑时间，可空 |
 | `last_submission_id` | BIGINT       | 最近一次同步的最大提交ID，可空 |
 | `last_synced_at`     | DATETIME(3)  | 最后一次完整成功同步时间     |
-| `sync_status`        | VARCHAR(32)  | 当前同步状态           |
+| `sync_status`        | VARCHAR(32)  | 核验绑定的任务状态，手填账号保存 `NOT_APPLICABLE` |
 | `history_complete` | BOOLEAN | 最近一次成功发布的目标提交窗口是否已完整覆盖，默认 FALSE |
 | `submission_covered_from` / `submission_covered_until` | DATETIME(3) | 最近已验证连续提交覆盖区间，含起点、不含终点，可空 |
 | `rating_covered_from` / `rating_covered_until` | DATETIME(3) | 最近已验证连续 Rating 覆盖区间，可空 |
 | `last_error_code` | VARCHAR(64) | 最近同步失败的安全错误码，可空 |
 | `last_error_message` | VARCHAR(256) | 最近同步失败的安全简述，可空 |
 
-- `user_id` 关联本系统成员，`oj_user_id` 为可缺省的外部用户 ID，`id` 为绑定记录 ID。
-- `unbound_at IS NULL` 表示有效绑定。生成列 `active_user_id` 在有效绑定上取 `user_id`，`active_handle_key` 在有效绑定上取规范 Handle 的小写值，历史记录中两列均取 NULL。建立 `UNIQUE(platform, active_user_id)` 和 `UNIQUE(platform, active_handle_key)`。
-- 解绑仅记录 `unbound_at`，重绑新增记录，已有提交、统计和比赛仍走原 `oj_account_id`。同一外部账号或成员在该平台已有历史时，新绑定仅从 `created_at` 开始归集。数据库唯一约束处理并发绑定冲突，发布同步数据前复查绑定仍有效。
-- 定时任务每天同步一次。首次回填最近 30 个已结束自然日，后续保留已发布历史。覆盖范围与数据一起成功发布，失败时保留上次已验证覆盖。自动同步的明细在该绑定归集区间内保存。
+- `user_id` 关联本系统成员。仅 `account_kind = 'VERIFIED'` 且 `unbound_at IS NULL` 的记录是有效核验绑定。V4 保留 `uk_oj_platform_user` 和 `uk_oj_platform_handle`，并将生成列 `active_user_id`、`active_handle_key` 限定于有效核验绑定。两列分别取成员 ID 和规范 Handle 的小写值，其余记录均为 NULL。唯一约束分别为 `(platform, active_user_id)` 和 `(platform, active_handle_key)`。
+- `MANUAL` 通过 `uk_oj_manual_account` 对 `(user_id, platform, manual_username_key)` 去重。`manual_username_key` 仅在未解绑的手填记录上有值，Codeforces 取用户名小写，其他平台保留原值，使用 `utf8mb4_bin` 比较。不同成员可以填入相同用户名，手填账号不进入 Codeforces 调度和绑定 API 的查询范围。
+- 填报优先复用本人的同 Handle 有效核验绑定，否则复用或创建手填账号。解绑只标记 `unbound_at`，重绑生成新记录，之前的日报、比赛、提交和统计仍归原 `oj_account_id`。同一外部账号或成员在该平台已有绑定历史时，新绑定从 `created_at` 开始归集。
+- Codeforces 有效核验绑定走每日自动同步。首次绑定回填最近 30 个已结束的上海自然日，后续保留已发布历史。覆盖范围与数据一起成功发布，失败时保留上次已验证覆盖。
 
 # oj_statistic OJ统计表
 
-定时采集用户训练数据，每天进行一次数据同步
+通过 `uk_oj_statistic` 保证 `(oj_account_id, statistic_date)` 唯一。同一行可同时保存日终累计和一条生效日报，字段分别写入。
 
-| 字段                        | 类型          | 说明              |
-| ------------------------- | ----------- | --------------- |
-| `id`                      | BIGINT      | PK              |
-| `oj_account_id`           | BIGINT      | FK              |
-| `total_solved`            | INT         | 该绑定已覆盖数据中截至当日的去重通过题数，可空 |
-| `total_submissions`       | INT         | 该绑定已覆盖数据中截至当日的累计提交次数，可空       |
-| `rating`                  | INT         | 统计时的 Rating，可空  |
-| `difficulty_distribution` | JSON        | 各难度的通过题数，可空     |
-| `statistic_date`          | DATE        | 数据统计时间          |
-| `source`                  | VARCHAR(32) | 数据更新来源          |
-| `updated_at`              | DATETIME    | 数据入库时间          |
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | BIGINT | PK |
+| `oj_account_id` | BIGINT | FK，数据归属的账号 ID |
+| `statistic_date` | DATE | 非空，上海统计日期 |
+| `total_solved` | INT | 绑定已覆盖范围内截至该日日终的去重通过题数，可空 |
+| `total_submissions` | INT | 绑定已覆盖范围内截至该日日终的累计提交数，可空 |
+| `rating` | INT | 日终累计快照的 Rating，可空 |
+| `difficulty_distribution` | JSON | 日终累计的各难度通过题数，可空 |
+| `source` | VARCHAR(32) | 日终累计快照来源，发布后为 `AUTO`。V4 起可空 |
+| `updated_at` | DATETIME(3) | 非空，日终累计的更新时间，插入仅含日报或请求标记的新行时也初始化 |
+| `daily_submissions` | INT | V4，当日提交数，可空 |
+| `daily_solved` | INT | V4，当日去重通过题数，可空 |
+| `daily_rating` | INT | V4，截至统计日的日报 Rating，可空 |
+| `daily_source` | ENUM | V4，`MANUAL` 或 `AUTO`，尚未保存日报时为 NULL |
+| `daily_updated_at` | DATETIME(3) | V4，日报最后写入时间，可空 |
+| `refresh_requested_at` | DATETIME(3) | V5，目标日报行的内部主动获取请求标记，可空。对外复用绑定同步状态 |
 
-- 各难度通过题数采用json，因为不同oj平台的难度分类不一样，交给业务层处理
-
-- 数据统计时间指的是统计的哪一天的数据，数据入库时间指的是写入该条数据的时间
-
-- 周期通过题数按区间内 AC 题目标识去重，从提交明细计算。
-
-- 约束`UNIQUE(oj_account_id, statistic_date)`
+- 统计日按上海当日零点至次日零点划分，含起点、不含终点。今天只接受手填，定时及普通同步维护已结束自然日的累计和自动日报，保留已有手填日报。手填保存整体覆盖同账号同日的日报值，并清除该日刷新标记。
+- 主动获取为有效核验 Codeforces 绑定事务性写入请求标记与排队状态，必要时创建占位行。发布时复核绑定和标记，只在当次确认完整提交覆盖且两个计数可用时，原子替换目标已结束日的日报字段，置 `daily_source = 'AUTO'` 并清理标记。其他日期的手填值仍受保护。失败、覆盖不足、解绑、标识不匹配或同日发生后续手填时保留有效日报。
+- 仅有手填日报或刷新占位的行，累计 `source` 为 NULL。`GET /api/v1/statistics/{user_id}/latest` 只选择当前有效核验绑定已发布的累计快照，继续读取累计字段。周期过题的既有口径仍是按区间内 AC 题目标识去重。
+- V3 旧快照缺少 `daily_source` 时，本人日报查询检查账号的整日覆盖。提交覆盖完整时从本地提交明细派生计数，并在 Rating 覆盖完整时使用快照的 `rating`。缺少稳定题目 ID 的 AC 使过题数未知，提交覆盖不足则标记日报缺失。读取时的派生结果不写回数据库。
 
 # oj_submission OJ提交表
 
@@ -135,24 +141,27 @@
 | ------------------ | ------------- | ------------- |
 | `id`               | BIGINT        | PK            |
 | `oj_account_id`    | BIGINT        | FK            |
-| `contest_id`       | VARCHAR(128)  | 外部比赛 ID，Rated 记录非空    |
-| `contest_name`     | VARCHAR(256)  | 比赛名称，可空       |
-| `contest_start_at` | DATETIME      | 比赛开始时间，可空     |
-| `contest_end_at`   | DATETIME      | 比赛结束时间，可空     |
+| `contest_id`       | VARCHAR(128)  | 外部赛事 ID，自动 Rated 记录非空，V4 起手填可空    |
+| `contest_name`     | VARCHAR(256)  | 比赛名称，手填必填       |
+| `contest_start_at` | DATETIME(3)   | 比赛开始时间，可空     |
+| `contest_end_at`   | DATETIME(3)   | 比赛结束时间，可空     |
 | `participant_type` | VARCHAR(32)   | 参赛方式          |
-| `solved_count`     | INT           | 通过题数，可空       |
+| `solved_count`     | INT           | 赛中通过题数，可空       |
 | `contest_rank`     | INT           | 排名，可空         |
 | `penalty`          | INT           | 罚时，可空         |
 | `score`            | DECIMAL(12,4) | 比赛得分，可空       |
 | `old_rating`       | INT           | 比赛前 Rating，可空 |
 | `new_rating`       | INT           | 比赛后 Rating，可空 |
-| `updated_at`       | DATETIME      | Rating 结算时间，可空。API 映射为 rating_updated_at    |
+| `updated_at`       | DATETIME(3)   | 可空。自动比赛记录用作 Rating 结算时间，手填记录用作补录更新时间 |
+| `source`           | ENUM          | V4，`MANUAL` 或 `AUTO`，非空，迁移及默认值为 `AUTO` |
+| `contest_date`     | DATE          | V4，上海比赛日期，手填必填，自动记录可空 |
+| `total_problems`   | INT           | V4，总题数，可空 |
+| `contest_url`      | VARCHAR(2048) | V4，比赛的绝对 HTTP(S) 链接，可空 |
+| `upsolved_count`   | INT           | V4，赛后补题数，库列可空。手填由服务写入非负整数，缺省为 0 |
 
-- Rating 尚未结算时可留空。曲线以 `contest_start_at` 对应的上海时区比赛日期定位，比赛开始时间缺失时等元数据补齐。
-
-- 约束`UNIQUE(oj_account_id, contest_id, participant_type)`
-
-- 索引`INDEX idx_oj_contest(oj_account_id, contest_start_at)`
+- V4 以 `uk_oj_contest_source` 替换旧唯一键。`UNIQUE (oj_account_id, contest_id, participant_type, source)` 使同一非空外部 ID 的自动和手填记录可以并存。MySQL 唯一键允许多条 `contest_id IS NULL` 的记录，补录用主键 `id` 标识。
+- 自动 Rating 只读取 `source = 'AUTO'` 的比赛记录。归属日期按 `contest_start_at` 对应的上海日期确定，缺确切开赛时间的自动记录仍待补齐。手填时赛中通过数与赛后补题数独立保存，已知总题数时两者之和不得超过总题数。补题数不自动计入日报。
+- 索引 `INDEX idx_oj_contest (oj_account_id, contest_start_at)`。
 
 # attendance_session 考勤场次表
 
