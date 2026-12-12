@@ -24,23 +24,23 @@ class OjLocks {
     /** 在非事务线程上持有命名锁，未取得时执行调用方指定的行为。 */
     <T> T run(String resource, int timeoutSeconds, Supplier<T> action, Supplier<T> busy) {
         return jdbc.execute((ConnectionCallback<T>) connection -> {
-            try (var query = connection.prepareStatement("SELECT GET_LOCK(" + LOCK_NAME + ", ?)")) {
-                query.setString(1, resource);
-                query.setInt(2, timeoutSeconds);
-                try (ResultSet rows = query.executeQuery()) {
-                    if (!rows.next() || rows.getObject(1) == null) {
-                        throw AuthError.SERVICE_UNAVAILABLE.failure();
-                    }
-                    if (rows.getInt(1) != 1) {
-                        return busy.get();
+            boolean acquired = false;
+            try {
+                try (var query = connection.prepareStatement("SELECT GET_LOCK(" + LOCK_NAME + ", ?)")) {
+                    query.setString(1, resource);
+                    query.setInt(2, timeoutSeconds);
+                    try (ResultSet rows = query.executeQuery()) {
+                        if (!rows.next() || rows.getObject(1) == null) {
+                            throw AuthError.SERVICE_UNAVAILABLE.failure();
+                        }
+                        acquired = rows.getInt(1) == 1;
                     }
                 }
-            }
-
-            try {
-                return action.get();
+                return acquired ? action.get() : busy.get();
             } finally {
-                release(connection, resource);
+                if (acquired) {
+                    release(connection, resource);
+                }
             }
         });
     }
