@@ -201,6 +201,9 @@ CHECK (
 | `session_id`   | BIGINT       | FK，考勤场次ID |
 | `status`       | VARCHAR(32)  | 考勤状态      |
 | `check_in_at`  | DATETIME(3)  | 实际签到时间，可空 |
+| `corrected_by` | BIGINT       | FK，关联 `user.id`，最近一次成功修正的管理员，可空 |
+| `corrected_at` | DATETIME(3)  | 最近一次成功修正的服务端 UTC 时间，毫秒精度，可空 |
+| `correction_reason` | VARCHAR(512) | 最近一次成功修正的原因，1～512 字符，可空 |
 | `created_at`   | DATETIME(3)  | 创建时间      |
 | `updated_at`   | DATETIME(3)  | 更新时间      |
 
@@ -210,22 +213,14 @@ CHECK (
 
 - 索引INDEX idx_attendance_user_session(user_id, session_id)
 
-# attendance_record_correction 考勤修正审计表
+- 管理员在持有场次行锁的事务内，用同一个 `UPDATE` 写入 `status`、`check_in_at` 和三项修正信息。重复成功修正会覆盖这三项。从未修正的记录中这三项均为 `NULL`。接口继续返回修正后的考勤记录，响应字段保持原样。
+- `attendance_session`、`attendance_records` 和 `attendance_leave` 的日期时间字段均为 `DATETIME(3)`。服务端按 UTC 保存日期时间。`attendance_leave.leave_date` 为 `DATE`，请假及场次日期匹配按上海时区解释。
 
-Flyway V2（`src/main/resources/db/migration/V2__create_attendance.sql`）采用独立表逐笔保存管理员修正操作。
+按日请假登记及其理由独立保存在 `attendance_leave`。修正考勤时只更新考勤记录。
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `id` | BIGINT | PK，自增审计记录 ID |
-| `record_id` | BIGINT | FK，关联 `attendance_records.id`，被修正的考勤记录 |
-| `operator_id` | BIGINT | FK，关联 `user.id`，执行本次修正的已认证管理员 |
-| `corrected_at` | DATETIME(3) | 服务端记录的本次修正时间，毫秒精度 |
-| `reason` | VARCHAR(512) | 本次修正原因，必填，1～512 字符 |
+## 考勤修正数据迁移
 
-- 上述字段均非空。每次成功修正在同一事务内更新考勤记录并新增一笔审计，保留操作人、时间和原因；该表不保存修正前后状态快照，也不对 `record_id` 设置唯一约束，同一记录可有多笔修正审计。
-- V2 中 `attendance_session`、`attendance_records`、`attendance_leave` 和本表的日期时间字段均为 `DATETIME(3)`，实际采用毫秒精度；`attendance_leave.leave_date` 仍为 `DATE`。服务端按 UTC 保存日期时间，请假及场次日期匹配按上海时区解释。
-
-请假登记仍独立保存在 `attendance_leave`；修正考勤结果不修改或删除按日请假登记，修正原因也不替代请假理由。
+[Flyway V2](../src/main/resources/db/migration/V2__create_attendance.sql) 保留为历史迁移，曾创建独立的 `attendance_record_correction` 表。已有 V2 数据库由 [Flyway V3](../src/main/resources/db/migration/V3__move_attendance_correction_to_records.sql) 升级。V3 先为主表添加三项可空字段，再按考勤记录取 `corrected_at` 最新的一笔，同毫秒取较大的历史审计 ID。迁移将该笔的操作人、修正时间、原因回填到主表，保留主表原有 `updated_at`，最后移除独立表。
 
 # attendance_leave 按日请假登记表
 
