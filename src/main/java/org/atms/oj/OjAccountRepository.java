@@ -193,6 +193,11 @@ class OjAccountRepository {
                 """, status.name(), time, code, message, id);
     }
 
+    /** 结束因绑定标识变更失效的定向刷新，供成员查询同步状态。 */
+    void failRefreshAfterIdentifierChange(long id, LocalDateTime time) {
+        state(id, SyncStatus.FAILED, time, AuthError.INVALID_STATE_TRANSITION.name(), "同步期间绑定标识已改变");
+    }
+
     /** 与提交、Rated 比赛和快照在同一事务发布账号资料和覆盖边界。 */
     void publish(long id, Profile profile, LocalDateTime time, Long lastSubmissionId,
                  LocalDateTime submissionFrom, LocalDateTime submissionUntil,

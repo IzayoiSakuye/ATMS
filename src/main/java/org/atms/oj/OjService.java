@@ -136,7 +136,15 @@ class OjService {
                     throw AuthError.INVALID_STATE_TRANSITION.failure();
                 }
                 checkHandleOwner(current.userId(), current.platform(), replacement.handle());
-                accounts.updateIdentifier(id, identifier, replacement, now());
+                var time = now();
+                accounts.updateIdentifier(id, identifier, replacement, time);
+                if (!sameIdentifier(current, identifier, replacement.handle())) {
+                    // 入队与领取也锁定绑定行，标识与刷新资格在同一事务中变更。
+                    reports.pendingRefresh(id).ifPresent(request -> {
+                        reports.clearRefresh(id, request);
+                        accounts.failRefreshAfterIdentifierChange(id, time);
+                    });
+                }
                 return account(id, false).view();
             });
         } catch (DuplicateKeyException conflict) {
@@ -285,8 +293,12 @@ class OjService {
 
     /** 检测外部核验期间是否发生了另一项标识修正。 */
     static boolean sameIdentifier(Account before, Account current) {
-        return before.identifier().equals(current.identifier())
-                && before.profile().handle().equals(current.profile().handle());
+        return sameIdentifier(before, current.identifier(), current.profile().handle());
+    }
+
+    /** 比较保存的输入标识和已核验的官方 Handle。 */
+    private static boolean sameIdentifier(Account account, String identifier, String handle) {
+        return account.identifier().equals(identifier) && account.profile().handle().equals(handle);
     }
 
     /** 手动入口采用项目现有的 60 秒固定窗口额度。 */

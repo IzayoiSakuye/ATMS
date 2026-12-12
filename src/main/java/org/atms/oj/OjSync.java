@@ -350,7 +350,7 @@ class OjSync {
             accounts.state(id, SyncStatus.PENDING, now(), null, null);
         } else {
             reports.clearRefresh(id, job.refresh());
-            accounts.state(id, SyncStatus.FAILED, now(), "INVALID_STATE_TRANSITION", "同步期间绑定标识已改变");
+            accounts.failRefreshAfterIdentifierChange(id, now());
         }
     }
 
