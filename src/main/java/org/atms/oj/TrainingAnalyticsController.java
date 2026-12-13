@@ -56,6 +56,13 @@ class TrainingAnalyticsController {
                 TrainingAnalyticsInput.members(userIds)));
     }
 
+    /** 返回管理员选定的完整自然周训练数据。 */
+    @GetMapping("/weekly-report")
+    ApiResponse<TrainingWeeklyReport> weeklyReport(@AuthenticationPrincipal Session actor,
+            @RequestParam(name = "week_start", required = false) String weekStart) {
+        return ApiResponse.success(service.weeklyReport(actor, weekStart));
+    }
+
     @ExceptionHandler(OjError.Failure.class)
     ResponseEntity<ApiResponse<Void>> failure(OjError.Failure failure) {
         return ResponseEntity.status(failure.error.status)

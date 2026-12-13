@@ -3,16 +3,19 @@ package org.atms.oj;
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.nullsLast;
 import static java.util.Comparator.reverseOrder;
+import static org.atms.oj.OjData.SHANGHAI;
 import static org.atms.oj.OjData.businessDate;
 import static org.atms.oj.OjData.now;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -20,6 +23,7 @@ import java.util.stream.Collectors;
 
 import org.atms.auth.AuthError;
 import org.atms.auth.AuthService.Session;
+import org.atms.oj.OjAccountRepository.Role;
 import org.atms.oj.OjData.Platform;
 import org.atms.oj.OjReportData.Coverage;
 import org.atms.oj.OjReportData.Daily;
@@ -36,6 +40,10 @@ import org.atms.oj.TrainingAnalyticsData.RatingDay;
 import org.atms.oj.TrainingAnalyticsData.RatingObservation;
 import org.atms.oj.TrainingAnalyticsData.Totals;
 import org.atms.oj.TrainingAnalyticsData.Trends;
+import org.atms.oj.TrainingWeeklyReport.Activity;
+import org.atms.oj.TrainingWeeklyReport.MemberWeek;
+import org.atms.oj.TrainingWeeklyReport.ReportCoverage;
+import org.atms.oj.TrainingWeeklyReport.TeamDay;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,10 +59,13 @@ class TrainingAnalyticsService {
 
     private final TrainingAnalyticsRepository training;
     private final OjReportRepository reports;
+    private final OjAccountRepository accounts;
 
-    TrainingAnalyticsService(TrainingAnalyticsRepository training, OjReportRepository reports) {
+    TrainingAnalyticsService(TrainingAnalyticsRepository training, OjReportRepository reports,
+                             OjAccountRepository accounts) {
         this.training = training;
         this.reports = reports;
+        this.accounts = accounts;
     }
 
     Overview overview(Session actor, long userId, String from, String to) {
@@ -119,6 +130,68 @@ class TrainingAnalyticsService {
         List<MemberTrend> trends = members.stream().map(member -> memberTrend(member, range, dates,
                 observations.getOrDefault(member.id(), List.of()))).toList();
         return new Trends(range.startDate(), range.endDate(), platform, trends);
+    }
+
+    /** 从当前在队成员的有效日报汇总一周，保留每项指标的已知小计。 */
+    TrainingWeeklyReport weeklyReport(Session actor, String weekStart) {
+        requireAdministrator(actor);
+        DateRange range = TrainingAnalyticsInput.completedWeek(weekStart, businessDate(now()));
+        LocalDate weekEnd = range.endDate().minusDays(1);
+        List<Member> members = training.members(List.of());
+        var byDate = new HashMap<LocalDate, List<Day>>();
+        var memberWeeks = new ArrayList<MemberWeek>(members.size());
+        int membersWithReports = 0;
+        for (Member member : members) {
+            var memberDays = daily(member, range.startDate(), weekEnd).values();
+            for (Day day : memberDays) {
+                byDate.computeIfAbsent(day.statisticDate(), date -> new ArrayList<>()).add(day);
+            }
+            Activity totals = reportTotals(memberDays, range.days());
+            if (totals.coverage().recordedSlots() > 0) {
+                membersWithReports++;
+            }
+            memberWeeks.add(new MemberWeek(member.userId(), member.nickname(), totals));
+        }
+
+        List<TeamDay> teamDays = range.dates().stream()
+                .map(date -> new TeamDay(date, reportTotals(byDate.getOrDefault(date, List.of()), members.size())))
+                .toList();
+        List<Day> allDays = byDate.values().stream().flatMap(List::stream).toList();
+        Activity totals = reportTotals(allDays, (long) members.size() * range.days());
+        return new TrainingWeeklyReport(range.startDate(), weekEnd, SHANGHAI.getId(), members.size(),
+                membersWithReports, totals, teamDays, List.copyOf(memberWeeks),
+                "提交量与 AC 分别按各 OJ 有效日报相加。同一道题在不同日期通过时分别计入。",
+                reportSummary(totals, membersWithReports, members.size()));
+    }
+
+    /** 以成员与日期的组合为覆盖单位，部分日报也可贡献已知计数。 */
+    private Activity reportTotals(Collection<Day> days, long expectedSlots) {
+        long complete = days.stream().filter(day -> day.coverage() == Coverage.COMPLETE).count();
+        long partial = days.stream().filter(day -> day.coverage() == Coverage.PARTIAL).count();
+        long recorded = complete + partial;
+        return new Activity(sumKnown(days, Day::dailySubmissions), sumKnown(days, Day::dailySolved),
+                new ReportCoverage(recorded, expectedSlots, complete, partial, expectedSlots - recorded));
+    }
+
+    /** 用已知值与覆盖数生成可直接展示的中文摘要。 */
+    private String reportSummary(Activity totals, int membersWithReports, int teamSize) {
+        String submissions = totals.submissions() == null ? "提交量未知" : "已知提交 " + totals.submissions() + " 次";
+        String solved = totals.dailySolved() == null ? "AC 数未知" : "已知逐日 AC 合计 " + totals.dailySolved() + " 题次";
+        ReportCoverage coverage = totals.coverage();
+        return String.format(Locale.ROOT, "%s，%s。%d/%d 名在队成员有日报数据，覆盖 %d/%d 个成员日。",
+                submissions, solved, membersWithReports, teamSize, coverage.recordedSlots(), coverage.expectedSlots());
+    }
+
+    /** 在周报快照中复核调用方仍在队且具备管理员角色。 */
+    private void requireAdministrator(Session actor) {
+        if (actor == null) {
+            throw AuthError.UNAUTHORIZED.failure();
+        }
+        var member = accounts.member(actor.userId(), false).filter(OjAccountRepository.Member::active)
+                .orElseThrow(AuthError.ACCOUNT_INACTIVE::failure);
+        if (member.role() != Role.ADMIN && member.role() != Role.SUPER_ADMIN) {
+            throw AuthError.FORBIDDEN.failure();
+        }
     }
 
     private RankingItem rankingItem(Member member, DateRange range) {
