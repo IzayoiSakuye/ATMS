@@ -11,8 +11,8 @@ import { maxCount, minRating, minReportDate, validInteger, validReportDate, vali
 import { useDailyRefresh } from './useDailyRefresh.ts'
 import './reports.css'
 
-const props = defineProps<{ userId: string; binding?: OjAccount | null }>()
-const emit = defineEmits<{ refreshBinding: []; trainingUpdated: [] }>()
+const props = defineProps<{ userId: string; binding?: OjAccount | null; syncRevision: number }>()
+const emit = defineEmits<{ refreshBinding: [] }>()
 const { withSession } = useAuthSession()
 const scope = new AbortController()
 const today = shallowRef(shanghaiDate())
@@ -86,6 +86,10 @@ watch(() => props.binding?.oj_username, (next, previous) => {
   }
 })
 
+watch(() => props.syncRevision, () => {
+  if (platform.value === 'CODEFORCES') void load()
+})
+
 function edit(record: DailyReport) {
   resetDraft(record.oj_username)
   editing.value = record
@@ -136,7 +140,6 @@ async function save() {
     editing.value = result
     savedMessage.value = editingRecord && editingRecord.account_id !== result.account_id
       ? '绑定归属已变化，提交内容已保存到当前账号。' : '已保存手填日报。'
-    emit('trainingUpdated')
     await load()
   } catch (failure) {
     if (!signal.aborted) saveError.value = reportErrorMessage(failure)
@@ -160,6 +163,7 @@ const chosenBinding = computed(() => {
 
 const refreshHint = computed(() => {
   if (platform.value !== 'CODEFORCES') return '自动获取仅支持已核验的 Codeforces 绑定。'
+  if (props.binding === undefined) return '当前无法确认 Codeforces 绑定，请查看上方绑定状态。'
   if (!props.binding) return '绑定并核验 Codeforces 账号后可自动获取。'
   if (!chosenBinding.value) return '请选择当前已核验的 Codeforces 绑定。'
   if (!validReportDate(date.value) || date.value >= today.value) return '自动获取仅支持已结束的上海自然日，今天可手填。'
@@ -177,7 +181,7 @@ function startRefresh() {
 
 <template>
   <section class="oj-reports" aria-labelledby="daily-reports-heading">
-    <h3 id="daily-reports-heading">OJ 日报</h3>
+    <h2 id="daily-reports-heading">OJ 日报</h2>
     <fieldset class="report-fields fields" :disabled="saving">
       <label class="field">日报平台
         <select v-model="platform">
@@ -212,7 +216,7 @@ function startRefresh() {
     </div>
 
     <form class="report-form" @submit.prevent="save">
-      <h4>{{ editing ? '更正日报' : '填写日报' }}</h4>
+      <h3>{{ editing ? '更正日报' : '填写日报' }}</h3>
       <fieldset class="report-fields fields" :disabled="saving">
         <label class="field">OJ 用户名
           <input v-model="draft.username" type="text" :readonly="!!editing" required autocomplete="off" spellcheck="false" />
@@ -228,7 +232,7 @@ function startRefresh() {
         </label>
       </fieldset>
       <div class="actions">
-        <button type="submit" :disabled="saving || !validReportDate(date) || date > today">
+        <button class="submit" type="submit" :disabled="saving || !validReportDate(date) || date > today">
           {{ saving ? '正在保存…' : '保存手填日报' }}
         </button>
         <button v-if="editing" type="button" :disabled="saving" @click="resetDraft('')">填写其他账号</button>
@@ -237,7 +241,7 @@ function startRefresh() {
         </button>
       </div>
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
-      <p v-if="savedMessage" role="status">{{ savedMessage }}</p>
+      <p v-if="savedMessage" class="notice" role="status">{{ savedMessage }}</p>
     </form>
 
     <div class="report-refresh">

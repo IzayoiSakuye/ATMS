@@ -120,7 +120,7 @@ async function save() {
 <template>
   <section class="oj-reports" aria-labelledby="contest-reports-heading">
     <div class="report-heading">
-      <h3 id="contest-reports-heading">比赛补录</h3>
+      <h2 id="contest-reports-heading">比赛补录</h2>
       <div class="actions">
         <button type="button" :disabled="saving" @click="openEditor()">补录比赛</button>
         <button type="button" :disabled="loading || saving" @click="load">重读比赛</button>
@@ -131,7 +131,7 @@ async function save() {
     <p v-if="savedMessage" role="status">{{ savedMessage }}</p>
 
     <form v-if="editor" class="report-form" @submit.prevent="save">
-      <h4>{{ editing ? '更正比赛' : '填写比赛' }}</h4>
+      <h3>{{ editing ? '更正比赛' : '填写比赛' }}</h3>
       <p v-if="editing" class="hint">{{ reportPlatforms[editing.platform] }} · {{ editing.oj_username }}</p>
       <fieldset class="report-fields fields" :disabled="saving">
         <template v-if="!editing">
@@ -165,7 +165,7 @@ async function save() {
       </fieldset>
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
       <div class="actions">
-        <button type="submit" :disabled="saving || loading">{{ saving ? '正在保存…' : '保存比赛补录' }}</button>
+        <button class="submit" type="submit" :disabled="saving || loading">{{ saving ? '正在保存…' : '保存比赛补录' }}</button>
         <button type="button" :disabled="saving" @click="editor = false">取消</button>
       </div>
     </form>

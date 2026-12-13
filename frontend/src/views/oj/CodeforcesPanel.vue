@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { shallowRef, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import type { SyncStatus } from '../../api/oj.ts'
 import { displayTime } from '../attendance/dates.ts'
 import { useCodeforcesAccount } from './useCodeforcesAccount.ts'
 
-const { userId } = defineProps<{ userId: string }>()
+const { userId, mode } = defineProps<{ userId: string; mode: 'binding' | 'sync' }>()
 const emit = defineEmits<{ trainingUpdated: [] }>()
 const {
   platform, account, sync, snapshot, syncStatus, syncActive, error, statusError, statisticsError,
@@ -43,14 +44,14 @@ function confirmUnbind() {
 </script>
 
 <template>
-  <section class="codeforces" aria-labelledby="codeforces-heading">
+  <section id="codeforces" class="codeforces" aria-labelledby="codeforces-heading">
     <div class="heading">
-      <h3 id="codeforces-heading">{{ platform?.display_name ?? 'Codeforces' }}</h3>
+      <h2 id="codeforces-heading">{{ mode === 'sync' ? 'Codeforces 同步' : platform?.display_name ?? 'Codeforces' }}</h2>
       <button type="button" :disabled="!!pendingAction" @click="refresh">刷新数据</button>
     </div>
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="account === undefined && pendingAction" class="hint" role="status">正在读取绑定…</p>
+    <p v-if="account === undefined && !error" class="hint" role="status">正在读取绑定…</p>
 
     <template v-if="account">
       <dl class="details">
@@ -73,7 +74,7 @@ function confirmUnbind() {
       </dl>
       <p v-if="statusError" class="error" role="alert">同步状态读取失败。{{ statusError }}</p>
 
-      <h4>已发布的日终统计</h4>
+      <h3>已发布的日终统计</h3>
       <p v-if="statisticsError" class="error" role="alert">统计读取失败。{{ statisticsError }}</p>
       <template v-if="snapshot">
         <p class="hint">统计日期 <time :datetime="snapshot.statistic_date">{{ snapshot.statistic_date }}</time>（上海时间）</p>
@@ -88,10 +89,10 @@ function confirmUnbind() {
       <p v-else-if="pendingAction" class="hint" role="status">正在读取日终统计…</p>
 
       <div class="actions">
-        <button type="button" :disabled="!!pendingAction || syncActive" @click="startSync">
+        <button v-if="mode === 'sync'" class="submit" type="button" :disabled="!!pendingAction || syncActive" @click="startSync">
           {{ pendingAction === 'sync' ? '正在请求同步…' : '手动同步' }}
         </button>
-        <button type="button" :disabled="!!pendingAction" @click="confirmUnbind">
+        <button v-else type="button" :disabled="!!pendingAction" @click="confirmUnbind">
           {{ pendingAction === 'unbind' ? '正在解绑…' : '解绑' }}
         </button>
       </div>
@@ -99,7 +100,11 @@ function confirmUnbind() {
 
     <template v-else-if="account === null">
       <p class="hint">未绑定 Codeforces 账号。</p>
-      <form v-if="platform" class="binding" @submit.prevent="submitBinding">
+      <p v-if="mode === 'sync'" class="hint">
+        <RouterLink :to="{ name: 'me', hash: '#codeforces' }">前往个人页绑定</RouterLink>
+        后可同步训练数据或获取指定日期的日报。
+      </p>
+      <form v-else-if="platform" class="binding" @submit.prevent="submitBinding">
         <fieldset class="fields" :disabled="!!pendingAction">
           <label class="field">
             Codeforces {{ platform.identifier_label }}
@@ -118,12 +123,6 @@ function confirmUnbind() {
 </template>
 
 <style scoped>
-.codeforces {
-  border-top: 1px solid #d9e1ee;
-  margin-top: 1.25rem;
-  padding-top: 1rem;
-}
-
 .heading {
   display: flex;
   align-items: center;
@@ -132,7 +131,7 @@ function confirmUnbind() {
   flex-wrap: wrap;
 }
 
-.heading h3 {
+.heading h2 {
   margin: 0;
 }
 
