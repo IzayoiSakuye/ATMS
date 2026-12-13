@@ -1,0 +1,19 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.filters input, .filters select {
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.35rem;
+  max-width: 100%;
+  border: 1px solid #b7c2d4;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}

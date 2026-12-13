@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import org.atms.oj.OjAccountRepository.Member;
+import org.atms.oj.OjContestProgress.ContestProblems;
 import org.atms.oj.OjData.Account;
 import org.atms.oj.OjData.Profile;
 import org.atms.oj.OjData.RatedContest;
@@ -41,17 +42,20 @@ class OjSync {
     private final OjTrainingRepository training;
     private final OjReportRepository reports;
     private final OjSnapshots snapshots;
+    private final OjContestProgress contestProgress;
     private final OjAdapters adapters;
     private final OjLocks locks;
     private final TransactionTemplate transactions;
 
     /** 使用各自独立的短事务领取任务和发布结果。 */
     OjSync(OjAccountRepository accounts, OjTrainingRepository training, OjReportRepository reports,
-           OjSnapshots snapshots, OjAdapters adapters, OjLocks locks, PlatformTransactionManager manager) {
+           OjSnapshots snapshots, OjContestProgress contestProgress, OjAdapters adapters, OjLocks locks,
+           PlatformTransactionManager manager) {
         this.accounts = accounts;
         this.training = training;
         this.reports = reports;
         this.snapshots = snapshots;
+        this.contestProgress = contestProgress;
         this.adapters = adapters;
         this.locks = locks;
         this.transactions = new TransactionTemplate(manager);
@@ -137,7 +141,8 @@ class OjSync {
             profile = verified;
         }
         RefreshCounts refreshCounts = job.refresh() == null ? null : refreshCounts(job.refresh().date(), submissions);
-        return new Collected(profile, from, end, submissions, ratings, refreshCounts);
+        return new Collected(profile, from, end, submissions, ratings, refreshCounts,
+                contestProgress.collect(ratings, from, end));
     }
 
     /** 只从本次完整扫描计算目标日期的提交与去重通过题数。 */
@@ -276,6 +281,7 @@ class OjSync {
 
         training.upsertSubmissions(account.id(), result.submissions(), publicationTime);
         publishRatedContests(account.id(), result);
+        contestProgress.publish(account.id(), result.contestProblems(), result.end());
         boolean ratingComplete = !training.hasUndatedContests(account.id());
         boolean refreshCurrent = job.refresh() != null
                 && reports.pendingRefresh(account.id()).filter(job.refresh()::equals).isPresent();
@@ -285,7 +291,7 @@ class OjSync {
             if (selected == null || selected.dailySubmissions() == null) {
                 throw OjError.DAILY_COVERAGE_INCOMPLETE.failure();
             }
-            reports.publishRefresh(account.id(), job.refresh(), result.refreshCounts().submissions(),
+            reports.publishRefresh(account, result.profile().handle(), job.refresh(), result.refreshCounts().submissions(),
                     result.refreshCounts().solved(), selected.dailyRating(), publicationTime);
         }
 
@@ -362,5 +368,6 @@ class OjSync {
 
     /** 隔离事务外取得的完整批次与本地已发布数据。 */
     private record Collected(Profile profile, LocalDateTime from, LocalDateTime end,
-                             List<Submission> submissions, List<RatedContest> ratings, RefreshCounts refreshCounts) {}
+                             List<Submission> submissions, List<RatedContest> ratings, RefreshCounts refreshCounts,
+                             List<ContestProblems> contestProblems) {}
 }

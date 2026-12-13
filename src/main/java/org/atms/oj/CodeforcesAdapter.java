@@ -7,8 +7,11 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
@@ -24,6 +27,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 class CodeforcesAdapter implements OjAdapter {
     private final CodeforcesClient api;
+    private final Map<String, CachedProblems> problemCache = new LinkedHashMap<>(128, 0.75f, true);
     private Map<String, ContestTimes> contests = Map.of();
     private Instant refreshAfter = Instant.EPOCH;
 
@@ -132,6 +136,39 @@ class CodeforcesAdapter implements OjAdapter {
                     requiredInt(row, "newRating")));
         }
         return records;
+    }
+
+    /** 已结束公开比赛的题目清单由各账号共享，短时失败也缓存以避免反复请求。 */
+    synchronized Set<String> contestProblems(String contestId) {
+        Instant now = Instant.now();
+        CachedProblems cached = problemCache.get(contestId);
+        if (cached != null && now.isBefore(cached.expiresAt())) {
+            return cached.ids();
+        }
+        Set<String> ids = Set.of();
+        try {
+            JsonNode standings = api.contestStandings(contestId);
+            JsonNode contest = standings.path("contest");
+            JsonNode problems = standings.path("problems");
+            if (contestId.equals(optionalId(contest, "id")) && "FINISHED".equals(contest.path("phase").stringValue())
+                    && problems.isArray() && !problems.isEmpty()) {
+                var keys = new HashSet<String>();
+                for (JsonNode problem : problems) {
+                    String key = problemId(problem);
+                    if (key == null || !keys.add(key)) {
+                        throw OjError.OJ_INVALID_RESPONSE.failure();
+                    }
+                }
+                ids = Set.copyOf(keys);
+            }
+        } catch (OjError.Failure unavailable) {
+            // 题目清单可缺失，现有日报和 Rated 成绩仍能发布。
+        }
+        problemCache.put(contestId, new CachedProblems(ids, now.plusSeconds(ids.isEmpty() ? 600 : 21600)));
+        if (problemCache.size() > 128) {
+            problemCache.remove(problemCache.keySet().iterator().next());
+        }
+        return ids;
     }
 
     /** 所有账号共享最近的比赛列表，刷新失败后短时间复用原值。 */
@@ -287,6 +324,8 @@ class CodeforcesAdapter implements OjAdapter {
     private String stringOf(Integer value) {
         return value == null ? null : value.toString();
     }
+
+    private record CachedProblems(Set<String> ids, Instant expiresAt) {}
 
     /** 比赛列表提供的时刻，字段可以缺失。 */
     private record ContestTimes(LocalDateTime start, LocalDateTime end) {}

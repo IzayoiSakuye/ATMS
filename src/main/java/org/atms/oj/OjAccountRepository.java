@@ -35,6 +35,11 @@ class OjAccountRepository {
                 id).stream().findFirst();
     }
 
+    /** 与填报选账号前取得的成员共享锁互斥，避免并发绑定和写入旧手填账号。 */
+    void lockBindingOwner(long userId) {
+        jdbc.queryForList("SELECT id FROM `user` WHERE id = ? FOR UPDATE", Long.class, userId);
+    }
+
     /** 按内部 ID 查找现有绑定，必要时在写入事务内加行锁。 */
     Optional<Account> find(long id, boolean lock) {
         return jdbc.query(ACCOUNTS + "WHERE a.id = ? AND a.account_kind = 'VERIFIED'"

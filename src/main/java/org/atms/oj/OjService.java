@@ -81,6 +81,7 @@ class OjService {
         }
         try {
             return transactions.execute(transaction -> {
+                accounts.lockBindingOwner(userId);
                 requireActive(requireAccess(actor, userId, true, true));
                 Account existing = checkConflicts(userId, platform, profile.handle());
                 if (existing != null) {

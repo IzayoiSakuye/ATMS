@@ -6,7 +6,9 @@ import AdminAttendanceView from './views/AdminAttendanceView.vue'
 import AdminUsersView from './views/AdminUsersView.vue'
 import AttendanceView from './views/AttendanceView.vue'
 import LoginView from './views/LoginView.vue'
+import MemberTrainingView from './views/MemberTrainingView.vue'
 import RegisterView from './views/RegisterView.vue'
+import TrainingView from './views/TrainingView.vue'
 
 /** 将 URL 和会话状态统一纳入页面访问判断。 */
 export function createAppRouter(session: ReturnType<typeof createAuthSession>) {
@@ -20,6 +22,19 @@ export function createAppRouter(session: ReturnType<typeof createAuthSession>) {
         path: '/attendance',
         name: 'attendance',
         component: AttendanceView,
+        meta: { requiresAuth: true, requiresIdentity: true },
+      },
+      {
+        path: '/training',
+        name: 'training',
+        component: TrainingView,
+        meta: { requiresAuth: true, requiresIdentity: true },
+      },
+      {
+        path: '/training/members/:userId(\\d+)',
+        name: 'member-training',
+        component: MemberTrainingView,
+        props: true,
         meta: { requiresAuth: true, requiresIdentity: true },
       },
       {

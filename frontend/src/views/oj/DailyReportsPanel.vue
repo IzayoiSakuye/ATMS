@@ -12,7 +12,7 @@ import { useDailyRefresh } from './useDailyRefresh.ts'
 import './reports.css'
 
 const props = defineProps<{ userId: string; binding?: OjAccount | null }>()
-const emit = defineEmits<{ refreshBinding: [] }>()
+const emit = defineEmits<{ refreshBinding: []; trainingUpdated: [] }>()
 const { withSession } = useAuthSession()
 const scope = new AbortController()
 const today = shallowRef(shanghaiDate())
@@ -136,6 +136,7 @@ async function save() {
     editing.value = result
     savedMessage.value = editingRecord && editingRecord.account_id !== result.account_id
       ? '绑定归属已变化，提交内容已保存到当前账号。' : '已保存手填日报。'
+    emit('trainingUpdated')
     await load()
   } catch (failure) {
     if (!signal.aborted) saveError.value = reportErrorMessage(failure)
