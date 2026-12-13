@@ -2513,6 +2513,79 @@ Path: user_id；Query: start_date、end_date（可选，遵循全局日期规则
 | 404  | `USER_NOT_FOUND`     | 用户不存在         |
 | 400  | `INVALID_DATE_RANGE` | 日期区间非法或超过允许范围 |
 
+### GET /api/v1/analytics/training/weekly-report
+
+管理员全队训练周报
+
+- Method: `GET`
+- URL: `/api/v1/analytics/training/weekly-report`
+- Authorization: Bearer，当前状态为 `ACTIVE` 的 `ADMIN` 或 `SUPER_ADMIN`，且已完成首次改密
+- Success: HTTP 200
+
+#### Request
+
+| Query | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `week_start` | string | 否 | 上海时间自然周的周一，格式为 `YYYY-MM-DD`，年份为 1000–9999。可查询已结束的历史周。省略参数时取最近一个已结束的自然周。 |
+
+服务端按 `Asia/Shanghai` 时钟判断所选周是否结束。统计从周一 00:00（含）到下周一 00:00（不含）。例如上海时间 2026-12-13 的默认周为 2026-11-30 至 2026-12-06，到 2026-12-14 00:00 时切换为 2026-12-07 至 2026-12-13。
+
+#### Response（data）
+
+HTTP 200 使用第 1.3 节的 JSON 信封。下例为 `?week_start=2026-11-30` 的 `data` 示例。
+
+```json
+{
+    "week_start": "2026-11-30",
+    "week_end": "2026-12-06",
+    "time_zone": "Asia/Shanghai",
+    "team_size": 2,
+    "members_with_reports": 1,
+    "totals": {"submissions": 3, "daily_solved": 0, "coverage": {"recorded_slots": 2, "expected_slots": 14, "complete_slots": 1, "partial_slots": 1, "missing_slots": 12}},
+    "daily": [
+        {"statistic_date": "2026-11-30", "totals": {"submissions": 0, "daily_solved": 0, "coverage": {"recorded_slots": 1, "expected_slots": 2, "complete_slots": 1, "partial_slots": 0, "missing_slots": 1}}},
+        {"statistic_date": "2026-12-01", "totals": {"submissions": 3, "daily_solved": null, "coverage": {"recorded_slots": 1, "expected_slots": 2, "complete_slots": 0, "partial_slots": 1, "missing_slots": 1}}},
+        {"statistic_date": "2026-12-02", "totals": {"submissions": null, "daily_solved": null, "coverage": {"recorded_slots": 0, "expected_slots": 2, "complete_slots": 0, "partial_slots": 0, "missing_slots": 2}}},
+        {"statistic_date": "2026-12-03", "totals": {"submissions": null, "daily_solved": null, "coverage": {"recorded_slots": 0, "expected_slots": 2, "complete_slots": 0, "partial_slots": 0, "missing_slots": 2}}},
+        {"statistic_date": "2026-12-04", "totals": {"submissions": null, "daily_solved": null, "coverage": {"recorded_slots": 0, "expected_slots": 2, "complete_slots": 0, "partial_slots": 0, "missing_slots": 2}}},
+        {"statistic_date": "2026-12-05", "totals": {"submissions": null, "daily_solved": null, "coverage": {"recorded_slots": 0, "expected_slots": 2, "complete_slots": 0, "partial_slots": 0, "missing_slots": 2}}},
+        {"statistic_date": "2026-12-06", "totals": {"submissions": null, "daily_solved": null, "coverage": {"recorded_slots": 0, "expected_slots": 2, "complete_slots": 0, "partial_slots": 0, "missing_slots": 2}}}
+    ],
+    "members": [
+        {"user_id": "1001", "nickname": "小林", "totals": {"submissions": 3, "daily_solved": 0, "coverage": {"recorded_slots": 2, "expected_slots": 7, "complete_slots": 1, "partial_slots": 1, "missing_slots": 5}}},
+        {"user_id": "1002", "nickname": "小吴", "totals": {"submissions": null, "daily_solved": null, "coverage": {"recorded_slots": 0, "expected_slots": 7, "complete_slots": 0, "partial_slots": 0, "missing_slots": 7}}}
+    ],
+    "metric_description": "提交量与 AC 分别按各 OJ 有效日报相加。同一道题在不同日期通过时分别计入。",
+    "summary": "已知提交 3 次，已知逐日 AC 合计 0 题次。1/2 名在队成员有日报数据，覆盖 2/14 个成员日。"
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `week_start`、`week_end`、`time_zone` | 周一和周日的日期，均含当天。时区固定为 `Asia/Shanghai`。 |
+| `team_size`、`members_with_reports` | 当前在队人数，以及该周至少有一个完整或部分覆盖成员日的在队人数。 |
+| `totals` | 全队全周汇总，含可空的 `submissions`、`daily_solved` 和覆盖对象 `coverage`。 |
+| `daily` | 按日期升序的 7 项全队汇总。每项含 `statistic_date` 及同结构的 `totals`。 |
+| `members` | 按用户 ID 升序的当前在队成员，包含整周无数据者。每项含字符串 `user_id`、`nickname` 及同结构的 `totals`。 |
+| `metric_description`、`summary` | 中文统计口径及根据已知计数和覆盖生成的中文摘要。 |
+
+#### 业务规则
+
+1. 只读汇总本地已发布的训练日报，以查询时的 `ACTIVE` 名单为准，含在队管理员和超级管理员。沿用训练统计的日报归属、去重和历史兼容规则。同一日期、平台和账号仍有有效手填记录时，手填优先于普通自动同步。
+2. 提交数与逐日 AC 分别按各 OJ 的有效日报累加。部分覆盖也计入已知值，同一题在不同日期通过时分别计入逐日 AC 合计。对每项指标，`null` 表示汇总范围内没有可确认值，`0` 表示已知小计为零，整周是否完整需结合覆盖判断。
+3. 一个成员在一个日期占一个成员日。`expected_slots` 在全队周汇总中为 `team_size × 7`，在全队日汇总中为 `team_size`，在成员周汇总中为 7。两项指标均无可确认值时，该成员日计入 `missing_slots`。有效日报汇总为完整覆盖时计入 `complete_slots`，其余有已知值的成员日计入 `partial_slots`。因此 `recorded_slots = complete_slots + partial_slots`，`missing_slots = expected_slots - recorded_slots`。
+
+#### 错误响应
+
+| HTTP | Code | Description |
+| --- | --- | --- |
+| 400 | `INVALID_DATE_RANGE` | `week_start` 为空字符串、日期非法、日期并非周一，或所选周尚未结束。 |
+| 403 | `FORBIDDEN` | 当前账号为普通队员。 |
+| 403 | `ACCOUNT_INACTIVE` | 当前账号不可用。 |
+| 403 | `PASSWORD_CHANGE_REQUIRED` | 当前账号须先修改临时密码。 |
+
+缺少、无效、已过期或已撤销的会话沿用公共 HTTP 401 认证错误。错误信封的 `data` 为 `null`。
+
 ### GET /api/v1/analytics/overview
 
 全队训练总览
