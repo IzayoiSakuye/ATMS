@@ -2,25 +2,54 @@
 import { shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import { isPasswordInputValid } from '../api/auth.ts'
+import { userErrorMessage, type ProfilePatch } from '../api/users.ts'
 import { useAuthSession } from '../composables/useAuthSession.ts'
 import { roleLabels, statusLabels } from './identityLabels.ts'
 import CodeforcesPanel from './oj/CodeforcesPanel.vue'
 import ContestReportsPanel from './oj/ContestReportsPanel.vue'
 import DailyReportsPanel from './oj/DailyReportsPanel.vue'
 import PersonalTraining from './training/PersonalTraining.vue'
+import UserProfileForm from './users/UserProfileForm.vue'
 
 const {
-  identity, busy, mustChangePassword, canManageUsers, retryIdentity, updatePassword, signOut, clearFeedback,
+  identity, busy, mustChangePassword, canManageUsers, retryIdentity, updatePassword, signOut, clearFeedback, saveUserProfile,
 } = useAuthSession()
 
 const trainingRevision = shallowRef(0)
+const editingProfile = shallowRef(false)
+const savingProfile = shallowRef(false)
+const profileError = shallowRef('')
+const profileNotice = shallowRef('')
 const changingPassword = shallowRef(false)
 const oldPassword = shallowRef('')
 const newPassword = shallowRef('')
 const error = shallowRef('')
 
+function showProfileForm(visible: boolean) {
+  editingProfile.value = visible
+  profileError.value = ''
+  profileNotice.value = ''
+  clearFeedback()
+}
+
+async function submitProfile(patch: ProfilePatch) {
+  if (!identity.value || savingProfile.value) return
+  savingProfile.value = true
+  profileError.value = ''
+  try {
+    await saveUserProfile(identity.value.id, patch)
+    editingProfile.value = false
+    profileNotice.value = '个人资料已更新。'
+  } catch (failure) {
+    profileError.value = userErrorMessage(failure)
+  } finally {
+    savingProfile.value = false
+  }
+}
+
 /** 打开或关闭本人改密表单并清理输入。 */
 function showPasswordForm(visible: boolean) {
+  if (visible) showProfileForm(false)
   changingPassword.value = visible
   oldPassword.value = ''
   newPassword.value = ''
@@ -62,6 +91,15 @@ function submitPassword() {
     </dl>
     <p v-else-if="busy" role="status">正在读取身份…</p>
     <button v-else type="button" @click="retryIdentity">重新读取身份</button>
+
+    <p v-if="profileNotice" class="notice" role="status">{{ profileNotice }}</p>
+    <UserProfileForm v-if="identity && editingProfile" :profile="identity" :saving="savingProfile"
+      :error="profileError" @save="submitProfile" />
+    <div v-if="identity" class="actions">
+      <button type="button" :disabled="busy || savingProfile" @click="showProfileForm(!editingProfile)">
+        {{ editingProfile ? '取消编辑' : '编辑个人资料' }}
+      </button>
+    </div>
   </section>
 
   <PersonalTraining v-if="identity && !changingPassword && !mustChangePassword" :user-id="identity.id"
@@ -104,7 +142,7 @@ function submitPassword() {
   </section>
 
   <div class="actions">
-    <button v-if="identity && !changingPassword && !mustChangePassword" type="button" :disabled="busy"
+    <button v-if="identity && !changingPassword && !mustChangePassword" type="button" :disabled="busy || savingProfile"
       @click="showPasswordForm(true)">
       修改密码
     </button>
