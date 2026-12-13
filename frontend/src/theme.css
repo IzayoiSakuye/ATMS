@@ -207,5 +207,6 @@ button:disabled, :is(input, select, textarea):disabled { cursor: default; opacit
 
 @media (prefers-reduced-motion: reduce) {
   :root { --motion: 0ms; }
-  button, button:enabled:hover, .actions > a { transform: none; }
+  .submit:enabled:hover,
+  :where(button:enabled, .actions > a):active { transform: none; }
 }
