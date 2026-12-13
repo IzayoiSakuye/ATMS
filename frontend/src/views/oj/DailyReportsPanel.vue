@@ -161,6 +161,9 @@ const chosenBinding = computed(() => {
     && (!editing.value || editing.value.account_id === binding.id)) return binding
 })
 
+const showsRefreshResult = computed(() => chosenBinding.value?.id === target.value?.accountId
+  && date.value === target.value?.date)
+
 const refreshHint = computed(() => {
   if (platform.value !== 'CODEFORCES') return '自动获取仅支持已核验的 Codeforces 绑定。'
   if (props.binding === undefined) return '当前无法确认 Codeforces 绑定，请查看上方绑定状态。'
@@ -170,9 +173,6 @@ const refreshHint = computed(() => {
   if (props.syncActive && !showsRefreshResult.value) return '当前有同步任务，请在任务结束后重试。'
   return ''
 })
-
-const showsRefreshResult = computed(() => chosenBinding.value?.id === target.value?.accountId
-  && date.value === target.value?.date)
 
 function startRefresh() {
   const binding = chosenBinding.value

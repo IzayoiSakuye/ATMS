@@ -4,10 +4,14 @@
 
 .oj-reports .report-heading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: 8px 16px;
   flex-wrap: wrap;
+}
+
+.oj-reports .report-heading > :is(h2, .actions) {
+  margin: 0;
 }
 
 .oj-reports .report-fields {
@@ -16,7 +20,10 @@
   gap: 16px;
 }
 
-.oj-reports .report-fields input,
+.oj-reports .report-fields :is(input, select) {
+  width: 100%;
+}
+
 .oj-reports .report-list {
   list-style: none;
   padding: 0;

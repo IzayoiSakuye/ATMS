@@ -128,7 +128,7 @@ async function save() {
     </div>
     <p v-if="loading" class="hint" role="status">正在读取比赛…</p>
     <p v-if="loadError" class="error" role="alert">读取比赛失败。{{ loadError }}</p>
-    <p v-if="savedMessage" role="status">{{ savedMessage }}</p>
+    <p v-if="savedMessage" class="notice" role="status">{{ savedMessage }}</p>
 
     <form v-if="editor" class="report-form" @submit.prevent="save">
       <h3>{{ editing ? '更正比赛' : '填写比赛' }}</h3>
