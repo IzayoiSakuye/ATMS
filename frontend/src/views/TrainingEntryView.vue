@@ -15,8 +15,9 @@ watch(() => identity.value?.id, () => { syncRevision.value = 0 })
   <h1>训练录入</h1>
   <template v-if="identity">
     <CodeforcesPanel :key="identity.id" :user-id="identity.id" mode="sync"
-      v-slot="{ binding, refreshBinding }" @training-updated="syncRevision++">
-      <DailyReportsPanel :user-id="identity.id" :binding="binding" :sync-revision="syncRevision"
+      v-slot="{ binding, refreshBinding, syncActive }" @training-updated="syncRevision++">
+      <DailyReportsPanel :user-id="identity.id" :binding="binding"
+        :sync-active="syncActive" :sync-revision="syncRevision"
         @refresh-binding="refreshBinding" />
     </CodeforcesPanel>
     <ContestReportsPanel :key="identity.id" />

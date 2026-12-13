@@ -11,7 +11,7 @@ import { maxCount, minRating, minReportDate, validInteger, validReportDate, vali
 import { useDailyRefresh } from './useDailyRefresh.ts'
 import './reports.css'
 
-const props = defineProps<{ userId: string; binding?: OjAccount | null; syncRevision: number }>()
+const props = defineProps<{ userId: string; binding?: OjAccount | null; syncActive: boolean; syncRevision: number }>()
 const emit = defineEmits<{ refreshBinding: [] }>()
 const { withSession } = useAuthSession()
 const scope = new AbortController()
@@ -167,6 +167,7 @@ const refreshHint = computed(() => {
   if (!props.binding) return '绑定并核验 Codeforces 账号后可自动获取。'
   if (!chosenBinding.value) return '请选择当前已核验的 Codeforces 绑定。'
   if (!validReportDate(date.value) || date.value >= today.value) return '自动获取仅支持已结束的上海自然日，今天可手填。'
+  if (props.syncActive && !showsRefreshResult.value) return '当前有同步任务，请在任务结束后重试。'
   return ''
 })
 
@@ -175,7 +176,7 @@ const showsRefreshResult = computed(() => chosenBinding.value?.id === target.val
 
 function startRefresh() {
   const binding = chosenBinding.value
-  if (binding && !refreshHint.value && date.value < shanghaiDate()) void start(binding, date.value)
+  if (binding && !props.syncActive && !refreshHint.value && date.value < shanghaiDate()) void start(binding, date.value)
 }
 </script>
 
@@ -245,7 +246,7 @@ function startRefresh() {
     </form>
 
     <div class="report-refresh">
-      <button type="button" :disabled="!!refreshHint || pending || awaitingStatus || saving" @click="startRefresh">
+      <button type="button" :disabled="!!refreshHint || syncActive || pending || awaitingStatus || saving" @click="startRefresh">
         自动获取该日报
       </button>
       <p v-if="refreshHint" class="hint">{{ refreshHint }}</p>

@@ -6,7 +6,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 0.75rem;
+  gap: 16px;
   margin-block: 1rem;
 }
 
@@ -19,18 +19,6 @@
   min-width: 0;
 }
 
-.attendance .field :is(select, textarea) {
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 2.75rem;
-  padding: 0.45rem 0.75rem;
-  border: 1px solid #c7d2e3;
-  border-radius: 0.5rem;
-  color: #253955;
-  background: #f2f5fa;
-  font: inherit;
-}
-
 .attendance .field textarea {
   width: 100%;
   resize: vertical;
@@ -38,21 +26,30 @@
 
 .attendance-list {
   display: grid;
-  gap: 0.75rem;
+  gap: 16px;
   margin: 1rem 0;
   padding: 0;
   list-style: none;
 }
 
 .attendance-list > li {
-  padding: 0.875rem;
-  border: 1px solid #d9e1ee;
-  border-radius: 0.65rem;
+  padding: var(--card-padding);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow var(--motion), transform var(--motion);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .attendance-list > li:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-hover);
+  }
 }
 
 .attendance-list h3 {
-  font-size: 1rem;
-  margin: 0 0 0.35rem;
+  font-size: 20px;
+  margin: 0 0 8px;
 }
 
 .attendance-list p {
@@ -67,15 +64,16 @@
   box-sizing: border-box;
   width: min(calc(100% - 2rem), 36rem);
   max-height: calc(100dvh - 2rem);
-  padding: clamp(1rem, 4vw, 1.5rem);
-  border: 1px solid #c7d2e3;
-  border-radius: 1rem;
-  color: #16213a;
-  background: #fff;
+  padding: var(--card-padding);
+  border: 0;
+  border-radius: var(--radius-card);
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow-hover);
 }
 
 .attendance-dialog::backdrop {
-  background: rgb(22 33 58 / 45%);
+  background: rgb(29 29 31 / 35%);
 }
 
 .attendance-dialog .attendance-toolbar {

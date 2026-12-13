@@ -12,10 +12,19 @@ export interface TrendLine {
   points: TrendPoint[]
 }
 
-const colors = ['#2456aa', '#a23360', '#147450', '#965115', '#6637a0', '#23687f', '#9a3d25', '#526807']
+const lineStyles = [
+  { color: '#0071e3', dash: [] },
+  { color: '#1d1d1f', dash: [6, 3] },
+  { color: '#65656b', dash: [2, 3] },
+  { color: '#1d1d1f', dash: [10, 3, 2, 3] },
+  { color: '#65656b', dash: [8, 3] },
+  { color: '#0071e3', dash: [3, 3] },
+  { color: '#1d1d1f', dash: [2, 2] },
+  { color: '#65656b', dash: [10, 3, 2, 3] },
+]
 
-export function lineColor(index: number) {
-  return colors[index % colors.length] ?? '#16213a'
+export function lineStyle(index: number) {
+  return lineStyles[index % lineStyles.length] ?? lineStyles[0]!
 }
 
 const padding = { left: 56, right: 18, top: 13, bottom: 29 }
@@ -61,12 +70,12 @@ export function drawTrend(
   const y = (value: number) => bottom - (value - minimum) / (maximum - minimum) * (bottom - padding.top)
 
   context.font = '11px system-ui'
-  context.fillStyle = '#455572'
+  context.fillStyle = '#59595f'
   context.textAlign = 'right'
   context.textBaseline = 'middle'
   for (let label = minimum; label <= maximum; label += step) {
     const rowY = y(label)
-    context.strokeStyle = label === 0 ? '#9baac0' : '#d9e1ee'
+    context.strokeStyle = label === 0 ? '#929297' : '#dedee3'
     context.beginPath()
     context.moveTo(padding.left, rowY)
     context.lineTo(width - padding.right, rowY)
@@ -82,7 +91,7 @@ export function drawTrend(
   }
 
   if (active !== undefined) {
-    context.strokeStyle = '#627692'
+    context.strokeStyle = '#59595f'
     context.beginPath()
     context.moveTo(x(active), padding.top)
     context.lineTo(x(active), bottom)
@@ -90,8 +99,10 @@ export function drawTrend(
   }
 
   lines.forEach((line, lineIndex) => {
-    context.strokeStyle = lineColor(lineIndex)
-    context.fillStyle = lineColor(lineIndex)
+    const { color, dash } = lineStyle(lineIndex)
+    context.strokeStyle = color
+    context.fillStyle = color
+    context.setLineDash(dash)
     context.lineWidth = 1.75
     context.beginPath()
     let connected = false

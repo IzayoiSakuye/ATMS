@@ -80,7 +80,7 @@ const tables = computed(() => [
 .report-totals dd { margin: 0.25rem 0 0; font-weight: 650; }
 .report-table-scroll { overflow-x: auto; }
 .report-table { width: 100%; min-width: 30rem; border-collapse: collapse; text-align: left; }
-.report-table :is(th, td) { padding: 0.45rem 0.35rem; border-bottom: 1px solid #d9e1ee; }
+.report-table :is(th, td) { padding: 0.45rem 0.35rem; border-bottom: 1px solid var(--line); }
 .row-label { width: 28%; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 @media print {
@@ -96,19 +96,18 @@ const tables = computed(() => [
 <style>
 @media print {
   body:has(.weekly-report-preview) { background: #fff; }
-  body:has(.weekly-report-preview) .auth-shell,
-  body:has(.weekly-report-preview) .auth-shell > .card {
-    display: block;
-    width: auto;
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .auth-shell > .card:has(> .weekly-report > .weekly-report-preview) > :not(.weekly-report),
+  body:has(.weekly-report-preview) .site-header,
+  .page-content:has(> .weekly-report > .weekly-report-preview) > :not(.weekly-report),
   .weekly-report:has(> .weekly-report-preview) > .weekly-report-controls {
     display: none;
   }
-  .weekly-report:has(> .weekly-report-preview) { margin: 0; }
+  body:has(.weekly-report-preview) :is(.app-main, .page-content, .weekly-report) {
+    display: block;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
 }
 </style>

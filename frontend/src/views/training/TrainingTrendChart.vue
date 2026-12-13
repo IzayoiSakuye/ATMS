@@ -2,7 +2,7 @@
 import { computed, shallowRef, useTemplateRef, watchEffect } from 'vue'
 import TrainingDayDetail from './TrainingDayDetail.vue'
 import { signed } from './presentation.ts'
-import { drawTrend, lineColor, pointAt, type TrendLine } from './trendChart.ts'
+import { drawTrend, lineStyle, pointAt, type TrendLine } from './trendChart.ts'
 
 const props = defineProps<{ dates: string[]; lines: TrendLine[]; metric: 'AC' | 'Rating' }>()
 const canvas = useTemplateRef('plot')
@@ -17,7 +17,7 @@ const selected = computed(() => {
   if (index === undefined) return []
   return props.lines.map((line, colorIndex) => ({
     ...line,
-    color: lineColor(colorIndex),
+    style: lineStyle(colorIndex),
     point: line.points[index],
   }))
 })
@@ -56,14 +56,16 @@ function inspect(event: PointerEvent) {
   </div>
   <ul class="legend" aria-label="图例">
     <li v-for="(line, index) in lines" :key="line.id">
-      <i :style="{ background: lineColor(index) }"></i>{{ line.label }}
+      <span aria-hidden="true" class="legend-line" :style="{ color: lineStyle(index).color }"
+        :data-dashed="lineStyle(index).dash.length > 0"></span> {{ line.label }}
     </li>
   </ul>
   <div v-if="activeDate" class="point-detail" role="status">
     <strong>{{ activeDate }}</strong>
     <ul>
       <li v-for="entry in selected" :key="entry.id">
-        <i :style="{ background: entry.color }"></i><strong>{{ entry.label }}</strong>
+        <span aria-hidden="true" class="legend-line" :style="{ color: entry.style.color }"
+          :data-dashed="entry.style.dash.length > 0"></span> <strong>{{ entry.label }}</strong>
         <div v-if="entry.point?.day" class="point-values"><TrainingDayDetail :day="entry.point.day" /></div>
         <span v-else-if="metric === 'Rating'" class="point-values">
           变化 {{ entry.point?.value == null ? '未知' : signed(entry.point.value) }}
@@ -76,7 +78,7 @@ function inspect(event: PointerEvent) {
 </template>
 
 <style scoped>
-.plot-area { border: 1px solid #d9e1ee; border-radius: 0.5rem; }
+.plot-area { border: 1px solid var(--line); border-radius: var(--radius-control); }
 canvas { display: block; width: 100%; height: 12rem; }
 .date-browser {
   display: flex;
@@ -96,12 +98,13 @@ canvas { display: block; width: 100%; height: 12rem; }
   overflow: auto;
   font-size: 0.875rem;
 }
-i { display: inline-block; width: 0.65rem; height: 0.65rem; margin-right: 0.3rem; border-radius: 50%; }
+.legend-line { display: inline-block; width: 20px; border-top: 2px solid; vertical-align: middle; }
+.legend-line[data-dashed="true"] { border-top-style: dashed; }
 .point-detail {
   font-size: 0.875rem;
   padding: 0.55rem 0.75rem;
-  border-radius: 0.4rem;
-  background: #f2f5fa;
+  border-radius: var(--radius-control);
+  background: var(--canvas);
   overflow-wrap: anywhere;
 }
 .point-detail ul { columns: 2 13rem; }

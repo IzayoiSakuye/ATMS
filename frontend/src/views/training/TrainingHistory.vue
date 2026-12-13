@@ -21,6 +21,6 @@ defineProps<{ overview: TrainingOverview }>()
 
 <style scoped>
 .totals { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-.totals div { min-width: 8rem; padding: 0.65rem 1rem; background: #f2f5fa; border-radius: 0.5rem; }
+.totals div { min-width: 8rem; padding: 16px; background: var(--canvas); border-radius: var(--radius-control); }
 .totals dd { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 650; }
 </style>

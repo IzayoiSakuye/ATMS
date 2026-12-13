@@ -165,7 +165,7 @@ form {
 }
 
 .identity dt {
-  color: #455572;
+  color: var(--muted);
 }
 
 .identity dd {

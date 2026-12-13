@@ -46,7 +46,7 @@ function confirmUnbind() {
 <template>
   <section id="codeforces" class="codeforces" aria-labelledby="codeforces-heading">
     <div class="heading">
-      <h2 id="codeforces-heading">{{ mode === 'sync' ? 'Codeforces 同步' : platform?.display_name ?? 'Codeforces' }}</h2>
+      <h2 id="codeforces-heading" tabindex="-1">{{ mode === 'sync' ? 'Codeforces 同步' : platform?.display_name ?? 'Codeforces' }}</h2>
       <button type="button" :disabled="!!pendingAction" @click="refresh">刷新数据</button>
     </div>
 
@@ -119,7 +119,7 @@ function confirmUnbind() {
       <p v-else-if="platform === null" class="hint">当前服务未开放 Codeforces 绑定。</p>
     </template>
   </section>
-  <slot :binding="account" :refresh-binding="refresh" />
+  <slot :binding="account" :refresh-binding="refresh" :sync-active="syncActive" />
 </template>
 
 <style scoped>
@@ -143,7 +143,7 @@ function confirmUnbind() {
 }
 
 .details dt {
-  color: #455572;
+  color: var(--muted);
 }
 
 .details dd {

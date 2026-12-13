@@ -68,6 +68,4 @@ function printReport() {
 <style scoped>
 @import './filters.css';
 
-.weekly-report { margin-top: 2rem; }
-.actions button:disabled { opacity: 0.6; cursor: default; }
 </style>

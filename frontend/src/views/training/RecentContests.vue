@@ -38,9 +38,9 @@ const rows = computed(() => props.contests.slice(0, 3).map(contest => ({
 
 <style scoped>
 .contests { list-style: none; display: grid; gap: 0.65rem; padding: 0; }
-.contests li { padding: 0.8rem; border: 1px solid #d9e1ee; border-radius: 0.5rem; overflow-wrap: anywhere; }
+.contests li { padding: 0.8rem; border: 1px solid var(--line); border-radius: var(--radius-control); overflow-wrap: anywhere; }
 .contests h3 { margin: 0; font-size: 1.05rem; }
 .contest-metrics { display: flex; flex-wrap: wrap; gap: 0.65rem 1.25rem; margin: 0.75rem 0; }
-.contest-metrics dt { color: #455572; font-size: 0.875rem; }
+.contest-metrics dt { color: var(--muted); font-size: 0.875rem; }
 .contest-metrics dd { margin: 0.2rem 0 0; font-weight: 650; }
 </style>

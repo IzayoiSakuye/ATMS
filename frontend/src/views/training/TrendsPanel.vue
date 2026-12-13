@@ -131,7 +131,7 @@ h4 { margin: 1rem 0 0.45rem; font-size: 1rem; }
   max-height: 9rem;
   overflow: auto;
   margin: 0.5rem 0;
-  border: 1px solid #d9e1ee;
+  border: 1px solid var(--line);
   border-radius: 0.35rem;
 }
 .members label { overflow-wrap: anywhere; }
