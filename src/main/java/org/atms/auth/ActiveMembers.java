@@ -53,10 +53,11 @@ public class ActiveMembers {
         if (actor == null) {
             throw AuthError.UNAUTHORIZED.failure();
         }
-        Role role = jdbc.query("SELECT role FROM `user` WHERE status = 'ACTIVE' AND id = :id",
-                new MapSqlParameterSource("id", actor.userId()), (row, n) -> Role.valueOf(row.getString("role")))
-                .stream().findFirst().orElseThrow(AuthError.ACCOUNT_INACTIVE::failure);
-        if (!role.isAdministrator()) {
+        Access access = jdbc.query("SELECT role, status FROM `user` WHERE id = :id",
+                new MapSqlParameterSource("id", actor.userId()),
+                (row, n) -> new Access(Role.valueOf(row.getString("role")), "ACTIVE".equals(row.getString("status"))))
+                .stream().findFirst().filter(Access::active).orElseThrow(AuthError.ACCOUNT_INACTIVE::failure);
+        if (!access.role().isAdministrator()) {
             throw AuthError.FORBIDDEN.failure();
         }
     }
@@ -68,4 +69,7 @@ public class ActiveMembers {
             return Long.toString(id);
         }
     }
+
+    /** 管理员复核使用的当前角色和在队状态。 */
+    private record Access(Role role, boolean active) {}
 }
