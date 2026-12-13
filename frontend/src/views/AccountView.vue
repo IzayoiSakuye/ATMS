@@ -6,8 +6,6 @@ import { userErrorMessage, type ProfilePatch } from '../api/users.ts'
 import { useAuthSession } from '../composables/useAuthSession.ts'
 import { roleLabels, statusLabels } from './identityLabels.ts'
 import CodeforcesPanel from './oj/CodeforcesPanel.vue'
-import ContestReportsPanel from './oj/ContestReportsPanel.vue'
-import DailyReportsPanel from './oj/DailyReportsPanel.vue'
 import PersonalTraining from './training/PersonalTraining.vue'
 import UserProfileForm from './users/UserProfileForm.vue'
 
@@ -75,7 +73,7 @@ function submitPassword() {
 </script>
 
 <template>
-  <h1>个人主页</h1>
+  <h1>{{ mustChangePassword ? '修改临时密码' : '个人主页' }}</h1>
 
   <section v-if="!changingPassword && !mustChangePassword" aria-labelledby="identity-heading">
     <h2 id="identity-heading">个人身份</h2>
@@ -110,16 +108,13 @@ function submitPassword() {
     <dl class="identity">
       <dt>出勤</dt><dd><RouterLink :to="{ name: 'attendance' }" @click="clearFeedback">我的考勤</RouterLink></dd>
     </dl>
-    <CodeforcesPanel :key="identity.id" :user-id="identity.id" v-slot="{ binding, refreshBinding }"
-      @training-updated="trainingRevision++">
-      <DailyReportsPanel :user-id="identity.id" :binding="binding" @refresh-binding="refreshBinding"
-        @training-updated="trainingRevision++" />
-    </CodeforcesPanel>
-    <ContestReportsPanel :key="identity.id" />
   </section>
 
-  <section v-if="changingPassword || mustChangePassword" aria-labelledby="password-heading">
-    <h2 id="password-heading">{{ mustChangePassword ? '修改临时密码' : '修改密码' }}</h2>
+  <CodeforcesPanel v-if="identity && !changingPassword && !mustChangePassword" :key="identity.id"
+    :user-id="identity.id" mode="binding" @training-updated="trainingRevision++" />
+
+  <section v-if="changingPassword || mustChangePassword" :aria-labelledby="mustChangePassword ? undefined : 'password-heading'">
+    <h2 v-if="!mustChangePassword" id="password-heading">修改密码</h2>
     <p v-if="mustChangePassword" class="hint">
       {{ identity ? identity.username + '，请' : '请' }}先修改临时密码，再使用新密码登录。
     </p>
@@ -170,7 +165,7 @@ form {
 }
 
 .identity dt {
-  color: #455572;
+  color: var(--muted);
 }
 
 .identity dd {

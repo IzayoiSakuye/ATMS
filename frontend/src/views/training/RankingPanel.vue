@@ -95,6 +95,6 @@ function memberRoute(id: string) {
 
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
-th, td { padding: 0.55rem 0.4rem; border-bottom: 1px solid #d9e1ee; }
+th, td { padding: 0.55rem 0.4rem; border-bottom: 1px solid var(--line); }
 td { overflow-wrap: anywhere; }
 </style>

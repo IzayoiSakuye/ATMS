@@ -127,7 +127,7 @@ function goToPage(direction: -1 | 1) {
 
 .table-scroll { overflow-x: auto; }
 .ranking-table { width: 100%; min-width: 38rem; border-collapse: collapse; text-align: left; }
-.ranking-table :is(th, td) { padding: 0.55rem 0.4rem; border-bottom: 1px solid #d9e1ee; }
+.ranking-table :is(th, td) { padding: 0.55rem 0.4rem; border-bottom: 1px solid var(--line); }
 .ranking-table th[scope="row"] { font-weight: normal; overflow-wrap: anywhere; }
 .binding-status { display: block; }
 .actions button[aria-disabled="true"] { opacity: 0.6; cursor: default; }

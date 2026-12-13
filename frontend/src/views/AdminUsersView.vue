@@ -187,7 +187,7 @@ function saved(message: string) {
 
 .summary > div {
   padding: 0.6rem;
-  background: #f2f5fa;
+  background: var(--canvas);
   border-radius: 0.5rem;
 }
 
@@ -207,13 +207,13 @@ table {
 
 th, td {
   padding: 0.6rem;
-  border-bottom: 1px solid #d9e1ee;
+  border-bottom: 1px solid var(--line);
   text-align: start;
   overflow-wrap: anywhere;
 }
 
 thead {
-  background: #f2f5fa;
+  background: var(--canvas);
   white-space: nowrap;
 }
 

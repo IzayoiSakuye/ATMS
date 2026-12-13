@@ -1,23 +1,29 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef, watchEffect } from 'vue'
 import TrainingDayDetail from './TrainingDayDetail.vue'
+import TrendLineSample from './TrendLineSample.vue'
 import { signed } from './presentation.ts'
-import { drawTrend, lineColor, pointAt, type TrendLine } from './trendChart.ts'
+import { drawTrend, lineStyle, pointAt, type TrendLine } from './trendChart.ts'
 
 const props = defineProps<{ dates: string[]; lines: TrendLine[]; metric: 'AC' | 'Rating' }>()
 const canvas = useTemplateRef('plot')
 const pointerIndex = shallowRef<number>()
 const keyboardIndex = shallowRef(0)
 const keyboardActive = shallowRef(false)
+const highlightedId = shallowRef<string>()
+const styledLines = computed(() => props.lines.map((line, index) => ({
+  ...line,
+  style: lineStyle(index),
+  hasValues: line.points.some(point => point.value !== null),
+})))
 const activeIndex = computed(() => pointerIndex.value ?? (keyboardActive.value ? keyboardIndex.value : undefined))
 const activeDate = computed(() => props.dates[activeIndex.value ?? -1])
-const hasValues = computed(() => props.lines.some(line => line.points.some(point => point.value !== null)))
+const hasValues = computed(() => styledLines.value.some(line => line.hasValues))
 const selected = computed(() => {
   const index = activeIndex.value
   if (index === undefined) return []
-  return props.lines.map((line, colorIndex) => ({
+  return styledLines.value.map(line => ({
     ...line,
-    color: lineColor(colorIndex),
     point: line.points[index],
   }))
 })
@@ -25,13 +31,13 @@ const selected = computed(() => {
 watchEffect((onCleanup) => {
   const plot = canvas.value
   if (!plot) return
-  const observer = new ResizeObserver(() => drawTrend(plot, props.dates, props.lines, activeIndex.value))
+  const observer = new ResizeObserver(() => drawTrend(plot, props.dates, styledLines.value, activeIndex.value, highlightedId.value))
   observer.observe(plot)
   onCleanup(() => observer.disconnect())
 }, { flush: 'post' })
 
 watchEffect(() => {
-  if (canvas.value) drawTrend(canvas.value, props.dates, props.lines, activeIndex.value)
+  if (canvas.value) drawTrend(canvas.value, props.dates, styledLines.value, activeIndex.value, highlightedId.value)
 }, { flush: 'post' })
 
 function inspect(event: PointerEvent) {
@@ -54,16 +60,21 @@ function inspect(event: PointerEvent) {
         @blur="keyboardActive = false" @input="pointerIndex = undefined" />
     </label>
   </div>
-  <ul class="legend" aria-label="图例">
-    <li v-for="(line, index) in lines" :key="line.id">
-      <i :style="{ background: lineColor(index) }"></i>{{ line.label }}
+  <ul class="legend" :aria-label="metric + ' 图例'">
+    <li v-for="line in styledLines" :key="line.id">
+      <button class="legend-button" type="button" :disabled="!line.hasValues"
+        :aria-pressed="highlightedId === line.id"
+        @click="highlightedId = highlightedId === line.id ? undefined : line.id">
+        <TrendLineSample :line-style="line.style" />
+        {{ line.label }}
+      </button>
     </li>
   </ul>
   <div v-if="activeDate" class="point-detail" role="status">
     <strong>{{ activeDate }}</strong>
     <ul>
       <li v-for="entry in selected" :key="entry.id">
-        <i :style="{ background: entry.color }"></i><strong>{{ entry.label }}</strong>
+        <div class="point-member"><TrendLineSample :line-style="entry.style" /> <strong>{{ entry.label }}</strong></div>
         <div v-if="entry.point?.day" class="point-values"><TrainingDayDetail :day="entry.point.day" /></div>
         <span v-else-if="metric === 'Rating'" class="point-values">
           变化 {{ entry.point?.value == null ? '未知' : signed(entry.point.value) }}
@@ -76,8 +87,8 @@ function inspect(event: PointerEvent) {
 </template>
 
 <style scoped>
-.plot-area { border: 1px solid #d9e1ee; border-radius: 0.5rem; }
-canvas { display: block; width: 100%; height: 12rem; }
+.plot-area { border: 1px solid var(--line); border-radius: var(--radius-control); }
+.plot-area canvas { display: block; width: 100%; height: 12rem; }
 .date-browser {
   display: flex;
   flex-wrap: wrap;
@@ -92,16 +103,31 @@ canvas { display: block; width: 100%; height: 12rem; }
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 0.75rem;
-  max-height: 5rem;
+  max-height: 9rem;
+  padding: 4px;
   overflow: auto;
   font-size: 0.875rem;
 }
-i { display: inline-block; width: 0.65rem; height: 0.65rem; margin-right: 0.3rem; border-radius: 50%; }
+.legend li { max-width: 100%; }
+.legend-button {
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  text-align: start;
+}
+.legend-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); }
+.legend-button:disabled { opacity: 1; color: var(--muted); }
+.point-member { display: flex; align-items: center; gap: 8px; }
+
+@media (max-width: 40rem) {
+  .legend { max-height: 15rem; }
+  .legend-button { min-height: 44px; }
+}
 .point-detail {
   font-size: 0.875rem;
   padding: 0.55rem 0.75rem;
-  border-radius: 0.4rem;
-  background: #f2f5fa;
+  border-radius: var(--radius-control);
+  background: var(--canvas);
   overflow-wrap: anywhere;
 }
 .point-detail ul { columns: 2 13rem; }

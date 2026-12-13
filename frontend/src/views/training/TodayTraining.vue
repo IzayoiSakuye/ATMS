@@ -29,10 +29,10 @@ const detailId = useId()
 
 <style scoped>
 .metrics { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-.metrics > div { min-width: 8rem; padding: 0.65rem 1rem; background: #f2f5fa; border-radius: 0.5rem; }
+.metrics > div { min-width: 8rem; padding: 16px; background: var(--canvas); border-radius: var(--radius-control); }
 .metrics dd { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 650; }
 .solved { position: relative; }
-.solved dd:focus-visible { outline: 2px solid #2456b2; outline-offset: 3px; }
+.solved dd:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .day-detail {
   display: none;
   position: absolute;
@@ -41,9 +41,9 @@ const detailId = useId()
   width: max-content;
   max-width: min(16rem, calc(100vw - 4rem));
   padding: 0.55rem;
-  border-radius: 0.4rem;
-  border: 1px solid #c4d4df;
-  background: #fff;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--surface);
   font-size: 0.875rem;
 }
 .solved:hover .day-detail, .solved:focus-within .day-detail { display: block; }
