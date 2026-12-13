@@ -1,5 +1,8 @@
 package org.atms.oj;
 
+import static java.time.DayOfWeek.MONDAY;
+import static java.time.temporal.TemporalAdjusters.previousOrSame;
+
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +30,21 @@ final class TrainingAnalyticsInput {
             throw AuthError.INVALID_DATE_RANGE.failure();
         }
         return new DateRange(start, end);
+    }
+
+    /** 按上海自然日解析已结束的周，区间右端为下周一。 */
+    static DateRange completedWeek(String value, LocalDate today) {
+        LocalDate latestStart = today.with(previousOrSame(MONDAY)).minusWeeks(1);
+        LocalDate start;
+        try {
+            start = value == null ? latestStart : OjInput.reportDate(value);
+        } catch (AuthError.Failure failure) {
+            throw AuthError.INVALID_DATE_RANGE.failure();
+        }
+        if (start.getDayOfWeek() != MONDAY || start.isAfter(latestStart)) {
+            throw AuthError.INVALID_DATE_RANGE.failure();
+        }
+        return new DateRange(start, start.plusWeeks(1));
     }
 
     static List<Long> members(List<String> values) {
