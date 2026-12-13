@@ -11,7 +11,6 @@ import java.util.List;
 import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
 import org.atms.oj.TrainingAnalyticsData.ContestRow;
-import org.atms.oj.TrainingAnalyticsData.DateRange;
 import org.atms.oj.TrainingAnalyticsData.RatingObservation;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -56,7 +55,7 @@ class TrainingAnalyticsRepository {
                 });
     }
 
-    List<RatingObservation> ratings(List<Long> ids, Platform platform, DateRange range) {
+    List<RatingObservation> ratings(List<Long> ids, Platform platform, TrainingDateRange range) {
         if (ids.isEmpty()) {
             return List.of();
         }
@@ -67,7 +66,7 @@ class TrainingAnalyticsRepository {
         return manualRatings(params, range);
     }
 
-    private List<RatingObservation> automaticRatings(MapSqlParameterSource params, DateRange range) {
+    private List<RatingObservation> automaticRatings(MapSqlParameterSource params, TrainingDateRange range) {
         params.addValue("start", dayStart(range.startDate())).addValue("end", dayStart(range.endDate()));
         return jdbc.query("""
                 SELECT a.user_id, a.id AS account_id, c.contest_start_at, c.new_rating AS rating,
@@ -84,7 +83,7 @@ class TrainingAnalyticsRepository {
                 row.getBoolean("baseline_eligible")));
     }
 
-    private List<RatingObservation> manualRatings(MapSqlParameterSource params, DateRange range) {
+    private List<RatingObservation> manualRatings(MapSqlParameterSource params, TrainingDateRange range) {
         params.addValue("end", range.endDate());
         return jdbc.query("""
                 SELECT a.user_id, a.id AS account_id, s.statistic_date, s.daily_rating AS rating

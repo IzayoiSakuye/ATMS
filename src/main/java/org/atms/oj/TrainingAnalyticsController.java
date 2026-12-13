@@ -6,7 +6,6 @@ import org.atms.auth.ApiResponse;
 import org.atms.auth.AuthService.Session;
 import org.atms.oj.OjData.Platform;
 import org.atms.oj.TrainingAnalyticsData.Overview;
-import org.atms.oj.TrainingAnalyticsData.Rankings;
 import org.atms.oj.TrainingAnalyticsData.Trends;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,17 +31,6 @@ class TrainingAnalyticsController {
             @RequestParam(name = "start_date", required = false) String start,
             @RequestParam(name = "end_date", required = false) String end) {
         return ApiResponse.success(service.overview(actor, OjInput.id(userId), start, end));
-    }
-
-    @GetMapping("/rankings")
-    ApiResponse<Rankings> rankings(@AuthenticationPrincipal Session actor,
-            @RequestParam(name = "start_date", required = false) String start,
-            @RequestParam(name = "end_date", required = false) String end,
-            @RequestParam(name = "page", required = false) String page,
-            @RequestParam(name = "page_size", required = false) String pageSize) {
-        return ApiResponse.success(service.rankings(actor, start, end,
-                TrainingAnalyticsInput.positive(page, 1, Integer.MAX_VALUE),
-                TrainingAnalyticsInput.positive(pageSize, 20, 100)));
     }
 
     @GetMapping("/trends")

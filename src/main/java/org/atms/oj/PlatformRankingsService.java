@@ -43,10 +43,10 @@ class PlatformRankingsService {
         activeMembers.requireAdministrator(actor);
         Platform platform = OjInput.platform(platformValue, false);
         LocalDate today = businessDate(now());
-        var range = TrainingAnalyticsInput.range(from, to, today.minusDays(7), today);
+        var range = TrainingDateRange.parse(from, to, today.minusDays(7), today);
         Metric metric = Metric.parse(metricValue);
-        int page = TrainingAnalyticsInput.positive(pageValue, 1, Integer.MAX_VALUE);
-        int pageSize = TrainingAnalyticsInput.positive(pageSizeValue, 20, 100);
+        int page = OjInput.positive(pageValue, 1, Integer.MAX_VALUE);
+        int pageSize = OjInput.positive(pageSizeValue, 20, 100);
         LocalDateTime start = dayStart(range.startDate());
         LocalDateTime end = dayStart(range.endDate());
 

@@ -27,6 +27,18 @@ final class OjInput {
         }
     }
 
+    /** 读取分页正整数并检查上限。 */
+    static int positive(String value, int defaultValue, int max) {
+        if (value == null) {
+            return defaultValue;
+        }
+        long parsed = id(value);
+        if (parsed > max) {
+            throw AuthError.INVALID_REQUEST.failure();
+        }
+        return (int) parsed;
+    }
+
     /** 读取平台，只有可省略的接口可以使用默认值。 */
     static Platform platform(String value, boolean defaultAllowed) {
         if (value == null && defaultAllowed || Platform.CODEFORCES.name().equals(value)) {
