@@ -6,6 +6,7 @@ import { useAuthSession } from '../../composables/useAuthSession.ts'
 export function useTrainingRequest<Query, Result>(
   query: WatchSource<Query | undefined>,
   load: (token: string, signal: AbortSignal, query: Query) => Promise<Result>,
+  describeError = authErrorMessage,
 ) {
   const { withSession } = useAuthSession()
   const data = shallowRef<Result>()
@@ -29,7 +30,7 @@ export function useTrainingRequest<Query, Result>(
     } catch (failure) {
       if (controller.signal.aborted) return
       notFound.value = failure instanceof ApiError && failure.code === 'USER_NOT_FOUND'
-      error.value = notFound.value ? '该队员不存在或已停用。' : authErrorMessage(failure)
+      error.value = notFound.value ? '该队员不存在或已停用。' : describeError(failure)
     } finally {
       if (!controller.signal.aborted) loading.value = false
     }

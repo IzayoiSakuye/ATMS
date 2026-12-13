@@ -1,5 +1,5 @@
 import type { ReportPlatform } from './ojReports.ts'
-import { ojRequest } from './oj.ts'
+import { codeforcesPlatform, ojRequest } from './oj.ts'
 
 type Coverage = 'COMPLETE' | 'PARTIAL' | 'MISSING'
 
@@ -53,19 +53,38 @@ export interface TrainingOverview extends TrainingDates, Member {
   recent_contests: RecentContest[]
 }
 
-interface Rankings extends TrainingDates {
-  items: (Member & {
-    daily_solved: number | null
-    covered_days: number
-    expected_days: number
-    data_complete: boolean
-    rank: number | null
-  })[]
+interface RankingPage<Item> {
+  items: Item[]
   page: number
   page_size: number
   total: number
   total_pages: number
 }
+
+type Rankings = TrainingDates & RankingPage<Member & {
+  daily_solved: number | null
+  covered_days: number
+  expected_days: number
+  data_complete: boolean
+  rank: number | null
+}>
+
+export type PlatformRankingMetric = 'RATING' | 'RATING_CHANGE' | 'SOLVED_CHANGE'
+
+interface PlatformRankingsQuery {
+  dates: TrainingDates
+  metric: PlatformRankingMetric
+  page: number
+}
+
+type PlatformRankings = RankingPage<Member & {
+  account_id: string | null
+  rating: number | null
+  rating_change: number | null
+  solved_change: number | null
+  rank: number | null
+  data_complete: boolean
+}>
 
 interface Trends extends TrainingDates {
   platform: ReportPlatform
@@ -89,6 +108,11 @@ export function getTrainingOverview(token: string, signal: AbortSignal, userId: 
 export function getTrainingRankings(token: string, signal: AbortSignal, dates: TrainingDates, page: number) {
   const query = new URLSearchParams({ ...dates, page: String(page) })
   return ojRequest<Rankings>(`/analytics/training/rankings?${query}`, token, { signal })
+}
+
+export function getPlatformRankings(token: string, signal: AbortSignal, { dates, metric, page }: PlatformRankingsQuery) {
+  const query = new URLSearchParams({ ...dates, platform: codeforcesPlatform, metric, page: String(page) })
+  return ojRequest<PlatformRankings>(`/analytics/rankings?${query}`, token, { signal })
 }
 
 export function getTrainingTrends(
