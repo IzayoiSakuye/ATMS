@@ -60,21 +60,36 @@ const firstRow = computed(() => {
   width: max-content;
 }
 .cell {
+  position: relative;
   box-sizing: border-box;
   border-radius: 0.2rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   background: var(--surface);
 }
 .cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cell[data-level="missing"] {
-  background: var(--canvas);
-  border-style: dotted;
+  border-color: transparent;
+  background: #e4e4e8;
 }
-.cell[data-level="1"] { background: #d0e7ff; }
+.cell[data-level="missing"]::after {
+  position: absolute;
+  inset: 25%;
+  border-bottom: 1px solid #59595f;
+  transform: translateY(-25%) rotate(-45deg);
+  content: '';
+}
+.cell[data-level="1"] { background: #acd3ff; }
 .cell[data-level="2"] { background: #92c7ff; }
 .cell[data-level="3"] { background: #4b9bea; }
 .cell[data-level="4"] { background: #0071e3; }
-.cell.partial { border: 2px dashed #1d1d1f; }
+.cell[data-level]:not([data-level="missing"], [data-level="zero"]) { border-color: var(--accent-text); }
+.cell.partial::before {
+  position: absolute;
+  inset: 2px;
+  border: 1px dashed var(--ink);
+  border-radius: 1px;
+  content: '';
+}
 .legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
 .legend span { display: inline-flex; align-items: center; gap: 0.25rem; }
 .legend i { display: inline-block; width: 0.9rem; height: 0.9rem; }

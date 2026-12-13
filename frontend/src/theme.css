@@ -5,6 +5,7 @@
   --ink: #1d1d1f;
   --muted: #59595f;
   --line: #dedee3;
+  --control-border: #85858c;
   --accent: #0071e3;
   --accent-text: #005bb7;
   --accent-hover: #0066cd;
@@ -128,7 +129,7 @@ a { color: var(--accent-text); text-underline-offset: 3px; }
   min-block-size: 44px;
   max-inline-size: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
   background: var(--canvas);
   color: var(--ink);
