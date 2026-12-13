@@ -1,6 +1,7 @@
 import { computed, inject, onScopeDispose, readonly, shallowRef, type InjectionKey } from 'vue'
 import * as auth from '../api/auth.ts'
 import { ApiError } from '../api/request.ts'
+import { updateUser, type ProfilePatch } from '../api/users.ts'
 
 export const authSessionKey: InjectionKey<ReturnType<typeof createAuthSession>> = Symbol('authSession')
 
@@ -78,6 +79,16 @@ export function createAuthSession() {
       if (currentToken === token.value) handleSessionFailure(failure)
       throw failure
     }
+  }
+
+  /** 保存资料，并在同一会话内使用服务端返回的完整本人资料。 */
+  async function saveUserProfile(id: string, patch: ProfilePatch) {
+    await withSession(async currentToken => {
+      const updated = await updateUser(currentToken, id, patch)
+      if (token.value === currentToken && !mustChangePassword.value && identity.value?.id === updated.id) {
+        identity.value = updated
+      }
+    })
   }
 
   /** 串行执行认证操作，并处理服务端通知的会话变化。 */
@@ -206,6 +217,7 @@ export function createAuthSession() {
     loginUsername: readonly(loginUsername),
     clearFeedback,
     withSession,
+    saveUserProfile,
     signIn,
     signUp,
     retryIdentity: /** 重试读取身份，不重新提交登录凭据。 */ () => run(loadIdentity),
