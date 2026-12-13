@@ -12,19 +12,39 @@ export interface TrendLine {
   points: TrendPoint[]
 }
 
-const lineStyles = [
-  { color: '#0071e3', dash: [] },
-  { color: '#1d1d1f', dash: [6, 3] },
-  { color: '#65656b', dash: [2, 3] },
-  { color: '#1d1d1f', dash: [10, 3, 2, 3] },
-  { color: '#65656b', dash: [8, 3] },
-  { color: '#0071e3', dash: [3, 3] },
-  { color: '#1d1d1f', dash: [2, 2] },
-  { color: '#65656b', dash: [10, 3, 2, 3] },
+export interface TrendLineStyle {
+  color: string
+  dash: number[]
+}
+
+export interface StyledTrendLine extends TrendLine {
+  style: TrendLineStyle
+}
+
+const lineDashes = [
+  [],
+  [10, 5],
+  [2, 5],
+  [12, 4, 2, 4],
+  [5, 7],
+  [9, 4, 2, 4, 2, 4],
+  [3, 3, 3, 8],
+  [16, 4, 6, 4],
 ]
 
-export function lineStyle(index: number) {
-  return lineStyles[index % lineStyles.length] ?? lineStyles[0]!
+export function lineStyle(index: number): TrendLineStyle {
+  // 全队查询没有人数上限。预设用尽后将序号编码为不同的短划组合。
+  const dash = lineDashes[index] ?? [3, 4, ...Array.from(index.toString(3), digit => [4 + 4 * Number(digit), 4]).flat()]
+  return {
+    color: index === 0 ? '#0071e3' : index % 2 === 1 ? '#1d1d1f' : '#65656b',
+    dash,
+  }
+}
+
+export function setTrendStroke(context: CanvasRenderingContext2D, { color, dash }: TrendLineStyle) {
+  context.strokeStyle = color
+  context.lineWidth = 2
+  context.setLineDash(dash)
 }
 
 const padding = { left: 56, right: 18, top: 13, bottom: 29 }
@@ -39,7 +59,7 @@ export function pointAt(x: number, width: number, count: number) {
 }
 
 export function drawTrend(
-  canvas: HTMLCanvasElement, dates: string[], lines: TrendLine[], active: number | undefined,
+  canvas: HTMLCanvasElement, dates: string[], lines: StyledTrendLine[], active: number | undefined, highlightedId: string | undefined,
 ) {
   const width = canvas.clientWidth
   const height = canvas.clientHeight
@@ -98,12 +118,12 @@ export function drawTrend(
     context.stroke()
   }
 
-  lines.forEach((line, lineIndex) => {
-    const { color, dash } = lineStyle(lineIndex)
-    context.strokeStyle = color
-    context.fillStyle = color
-    context.setLineDash(dash)
-    context.lineWidth = 1.75
+  const highlighted = lines.find(line => line.id === highlightedId)
+  const ordered = highlighted ? [...lines.filter(line => line !== highlighted), highlighted] : lines
+  ordered.forEach(line => {
+    context.globalAlpha = highlighted && line !== highlighted ? 0.22 : 1
+    setTrendStroke(context, line.style)
+    context.fillStyle = line.style.color
     context.beginPath()
     let connected = false
     line.points.forEach(({ value }, index) => {
