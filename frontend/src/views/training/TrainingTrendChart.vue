@@ -120,6 +120,7 @@ function inspect(event: PointerEvent) {
 .point-member { display: flex; align-items: center; gap: 8px; }
 
 @media (max-width: 40rem) {
+  .legend { max-height: 15rem; }
   .legend-button { min-height: 44px; }
 }
 .point-detail {
