@@ -24,12 +24,6 @@ final class TrainingAnalyticsData {
         }
     }
 
-    record Member(long id, String nickname) {
-        String userId() {
-            return Long.toString(id);
-        }
-    }
-
     record PlatformDay(Platform platform, Long dailySubmissions, Long dailySolved, Coverage coverage) {}
 
     record Day(LocalDate statisticDate, Long dailySubmissions, Long dailySolved, Coverage coverage,

@@ -16,10 +16,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import org.atms.auth.ActiveMembers;
 import org.atms.auth.AuthError;
 import org.atms.auth.AuthService.Session;
-import org.atms.oj.OjAccountRepository.Member;
-import org.atms.oj.OjAccountRepository.Role;
 import org.atms.oj.OjData.Platform;
 import org.atms.oj.PlatformRankingsRepository.Binding;
 import org.atms.oj.PlatformRankingsRepository.SolvedCount;
@@ -31,20 +30,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class PlatformRankingsService {
-    private final OjAccountRepository accounts;
-    private final TrainingAnalyticsRepository training;
+    private final ActiveMembers activeMembers;
     private final PlatformRankingsRepository rankings;
 
-    PlatformRankingsService(OjAccountRepository accounts, TrainingAnalyticsRepository training,
-                            PlatformRankingsRepository rankings) {
-        this.accounts = accounts;
-        this.training = training;
+    PlatformRankingsService(ActiveMembers activeMembers, PlatformRankingsRepository rankings) {
+        this.activeMembers = activeMembers;
         this.rankings = rankings;
     }
 
     Rankings rankings(Session actor, String platformValue, String from, String to, String metricValue,
                       String pageValue, String pageSizeValue) {
-        requireAdministrator(actor);
+        activeMembers.requireAdministrator(actor);
         Platform platform = OjInput.platform(platformValue, false);
         LocalDate today = businessDate(now());
         var range = TrainingAnalyticsInput.range(from, to, today.minusDays(7), today);
@@ -54,7 +50,7 @@ class PlatformRankingsService {
         LocalDateTime start = dayStart(range.startDate());
         LocalDateTime end = dayStart(range.endDate());
 
-        var members = training.members(List.of());
+        var members = activeMembers.list(List.of());
         var bindings = rankings.bindings(platform).stream().collect(Collectors.groupingBy(Binding::userId));
         var endBindings = new HashMap<Long, Binding>();
         var submissionCovered = new HashSet<Long>();
@@ -136,17 +132,6 @@ class PlatformRankingsService {
             }
         }
         return new Rankings(result, page, pageSize, total, Math.ceilDiv(total, pageSize));
-    }
-
-    private void requireAdministrator(Session actor) {
-        if (actor == null) {
-            throw AuthError.UNAUTHORIZED.failure();
-        }
-        Member member = accounts.member(actor.userId(), false).filter(Member::active)
-                .orElseThrow(AuthError.ACCOUNT_INACTIVE::failure);
-        if (member.role() != Role.ADMIN && member.role() != Role.SUPER_ADMIN) {
-            throw AuthError.FORBIDDEN.failure();
-        }
     }
 
     private enum Metric {

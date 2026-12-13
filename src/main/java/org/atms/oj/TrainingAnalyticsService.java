@@ -21,16 +21,16 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.atms.auth.ActiveMembers;
+import org.atms.auth.ActiveMembers.Member;
 import org.atms.auth.AuthError;
 import org.atms.auth.AuthService.Session;
-import org.atms.oj.OjAccountRepository.Role;
 import org.atms.oj.OjData.Platform;
 import org.atms.oj.OjReportData.Coverage;
 import org.atms.oj.OjReportData.Daily;
 import org.atms.oj.OjReportData.Source;
 import org.atms.oj.TrainingAnalyticsData.DateRange;
 import org.atms.oj.TrainingAnalyticsData.Day;
-import org.atms.oj.TrainingAnalyticsData.Member;
 import org.atms.oj.TrainingAnalyticsData.MemberTrend;
 import org.atms.oj.TrainingAnalyticsData.Overview;
 import org.atms.oj.TrainingAnalyticsData.PlatformDay;
@@ -59,18 +59,18 @@ class TrainingAnalyticsService {
 
     private final TrainingAnalyticsRepository training;
     private final OjReportRepository reports;
-    private final OjAccountRepository accounts;
+    private final ActiveMembers activeMembers;
 
     TrainingAnalyticsService(TrainingAnalyticsRepository training, OjReportRepository reports,
-                             OjAccountRepository accounts) {
+                             ActiveMembers activeMembers) {
         this.training = training;
         this.reports = reports;
-        this.accounts = accounts;
+        this.activeMembers = activeMembers;
     }
 
     Overview overview(Session actor, long userId, String from, String to) {
-        requireActive(actor);
-        Member member = training.member(userId).orElseThrow(AuthError.USER_NOT_FOUND::failure);
+        activeMembers.requireActive(actor);
+        Member member = activeMembers.find(userId).orElseThrow(AuthError.USER_NOT_FOUND::failure);
         var at = now();
         LocalDate today = businessDate(at);
         LocalDate tomorrow = today.plusDays(1);
@@ -87,10 +87,10 @@ class TrainingAnalyticsService {
     }
 
     Rankings rankings(Session actor, String from, String to, int page, int pageSize) {
-        requireActive(actor);
+        activeMembers.requireActive(actor);
         LocalDate today = businessDate(now());
         DateRange range = TrainingAnalyticsInput.range(from, to, today, today.plusDays(1));
-        List<RankingItem> items = training.members(List.of()).stream()
+        List<RankingItem> items = activeMembers.list(List.of()).stream()
                 .map(member -> rankingItem(member, range))
                 .sorted(comparing(RankingItem::dataComplete).reversed()
                         .thenComparing(RankingItem::dailySolved, nullsLast(reverseOrder()))
@@ -120,11 +120,11 @@ class TrainingAnalyticsService {
     }
 
     Trends trends(Session actor, String from, String to, Platform platform, List<Long> memberIds) {
-        requireActive(actor);
+        activeMembers.requireActive(actor);
         LocalDate today = businessDate(now());
         DateRange range = TrainingAnalyticsInput.range(from, to, today.minusDays(7), today);
         List<LocalDate> dates = range.dates();
-        List<Member> members = training.members(memberIds);
+        List<Member> members = activeMembers.list(memberIds);
         var observations = training.ratings(members.stream().map(Member::id).toList(), platform, range).stream()
                 .collect(Collectors.groupingBy(RatingObservation::userId));
         List<MemberTrend> trends = members.stream().map(member -> memberTrend(member, range, dates,
@@ -134,10 +134,10 @@ class TrainingAnalyticsService {
 
     /** 从当前在队成员的有效日报汇总一周，保留每项指标的已知小计。 */
     TrainingWeeklyReport weeklyReport(Session actor, String weekStart) {
-        requireAdministrator(actor);
+        activeMembers.requireAdministrator(actor);
         DateRange range = TrainingAnalyticsInput.completedWeek(weekStart, businessDate(now()));
         LocalDate weekEnd = range.endDate().minusDays(1);
-        List<Member> members = training.members(List.of());
+        List<Member> members = activeMembers.list(List.of());
         var byDate = new HashMap<LocalDate, List<Day>>();
         var memberWeeks = new ArrayList<MemberWeek>(members.size());
         int membersWithReports = 0;
@@ -180,18 +180,6 @@ class TrainingAnalyticsService {
         ReportCoverage coverage = totals.coverage();
         return String.format(Locale.ROOT, "%s，%s。%d/%d 名在队成员有日报数据，覆盖 %d/%d 个成员日。",
                 submissions, solved, membersWithReports, teamSize, coverage.recordedSlots(), coverage.expectedSlots());
-    }
-
-    /** 在周报快照中复核调用方仍在队且具备管理员角色。 */
-    private void requireAdministrator(Session actor) {
-        if (actor == null) {
-            throw AuthError.UNAUTHORIZED.failure();
-        }
-        var member = accounts.member(actor.userId(), false).filter(OjAccountRepository.Member::active)
-                .orElseThrow(AuthError.ACCOUNT_INACTIVE::failure);
-        if (member.role() != Role.ADMIN && member.role() != Role.SUPER_ADMIN) {
-            throw AuthError.FORBIDDEN.failure();
-        }
     }
 
     private RankingItem rankingItem(Member member, DateRange range) {
@@ -302,15 +290,6 @@ class TrainingAnalyticsService {
             }
         }
         return sum;
-    }
-
-    private void requireActive(Session actor) {
-        if (actor == null) {
-            throw AuthError.UNAUTHORIZED.failure();
-        }
-        if (training.member(actor.userId()).isEmpty()) {
-            throw AuthError.ACCOUNT_INACTIVE.failure();
-        }
     }
 
     private record DailyIdentity(LocalDate date, Platform platform, String identifier) {}

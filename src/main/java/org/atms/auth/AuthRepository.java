@@ -202,6 +202,11 @@ class AuthRepository {
 
     /** 对应用户表的角色值。 */
     enum Role {
-        SUPER_ADMIN, ADMIN, MEMBER
+        SUPER_ADMIN, ADMIN, MEMBER;
+
+        /** 判断角色是否具有管理员权限。 */
+        boolean isAdministrator() {
+            return this == ADMIN || this == SUPER_ADMIN;
+        }
     }
 }

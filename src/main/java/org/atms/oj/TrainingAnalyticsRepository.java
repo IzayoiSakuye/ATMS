@@ -7,43 +7,23 @@ import static org.atms.oj.OjData.instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
 import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
 import org.atms.oj.TrainingAnalyticsData.ContestRow;
 import org.atms.oj.TrainingAnalyticsData.DateRange;
-import org.atms.oj.TrainingAnalyticsData.Member;
 import org.atms.oj.TrainingAnalyticsData.RatingObservation;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** 读取当前成员和本地已发布的比赛、Rating 数据。 */
+/** 读取本地已发布的比赛和 Rating 数据。 */
 @Repository
 class TrainingAnalyticsRepository {
-    private static final RowMapper<Member> MEMBER = (row, n) ->
-            new Member(row.getLong("id"), row.getString("nickname"));
-
     private final NamedParameterJdbcTemplate jdbc;
 
     TrainingAnalyticsRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
-    }
-
-    Optional<Member> member(long userId) {
-        return jdbc.query("""
-                SELECT id, nickname FROM `user` WHERE status = 'ACTIVE' AND id = :id
-                """, new MapSqlParameterSource("id", userId), MEMBER).stream().findFirst();
-    }
-
-    List<Member> members(List<Long> ids) {
-        String sql = "SELECT id, nickname FROM `user` WHERE status = 'ACTIVE'";
-        if (ids.isEmpty()) {
-            return jdbc.query(sql + " ORDER BY id", MEMBER);
-        }
-        return jdbc.query(sql + " AND id IN (:ids) ORDER BY id", new MapSqlParameterSource("ids", ids), MEMBER);
     }
 
     List<ContestRow> contests(long userId, LocalDate today, LocalDateTime now) {

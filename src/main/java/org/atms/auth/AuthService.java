@@ -303,7 +303,7 @@ public class AuthService {
          * @return 当前账号是管理员或超级管理员时为 true
          */
         public boolean isAdministrator() {
-            return profile.role() == Role.ADMIN || profile.role() == Role.SUPER_ADMIN;
+            return profile.role().isAdministrator();
         }
     }
 }
