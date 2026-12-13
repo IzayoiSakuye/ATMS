@@ -72,8 +72,13 @@ class AuthSecurity {
                 .authorizeHttpRequests(access -> access
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(PUBLIC).permitAll()
-                        .requestMatchers(HttpMethod.POST, AuthController.RESET_PASSWORD)
+                        .requestMatchers(PATHS.matcher(HttpMethod.POST, AuthController.RESET_PASSWORD),
+                                PATHS.matcher(HttpMethod.GET, MemberController.ROOT),
+                                PATHS.matcher(HttpMethod.POST, MemberController.ROOT),
+                                PATHS.matcher(HttpMethod.PATCH, MemberController.STATUS))
                         .hasAnyRole(Role.ADMIN.name(), Role.SUPER_ADMIN.name())
+                        .requestMatchers(PATHS.matcher(HttpMethod.PATCH, MemberController.ROLE))
+                        .hasRole(Role.SUPER_ADMIN.name())
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, failure) ->

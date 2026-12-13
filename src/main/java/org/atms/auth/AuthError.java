@@ -8,6 +8,7 @@ public enum AuthError {
     INVALID_ATTENDANCE_TIME(HttpStatus.BAD_REQUEST, "考勤时间关系不合法"),
     INVALID_DATE_RANGE(HttpStatus.BAD_REQUEST, "日期区间非法或超过允许范围"),
     INVALID_STATUS(HttpStatus.BAD_REQUEST, "状态枚举非法"),
+    INVALID_ROLE(HttpStatus.BAD_REQUEST, "角色枚举非法"),
     INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "密码须至少 12 字符且不超过 72 个 UTF-8 字节"),
     OLD_PASSWORD_INCORRECT(HttpStatus.BAD_REQUEST, "原密码错误"),
     PASSWORD_UNCHANGED(HttpStatus.BAD_REQUEST, "新旧密码相同"),
@@ -30,6 +31,7 @@ public enum AuthError {
     INVALID_STATE_TRANSITION(HttpStatus.CONFLICT, "不允许该状态转换"),
     USERNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "用户名已存在"),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "邮箱已存在"),
+    PROTECTED_SUPER_ADMIN(HttpStatus.CONFLICT, "不允许修改唯一超级管理员的角色或停用其账号"),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "请求过于频繁"),
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "服务暂不可用"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "内部服务错误");

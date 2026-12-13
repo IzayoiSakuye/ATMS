@@ -16,11 +16,13 @@ import org.springframework.stereotype.Repository;
 /** 在基线用户表上读取账号资料并执行认证相关写入。 */
 @Repository
 class AuthRepository {
-    private static final String SELECT_USER = """
-            SELECT id, username, nickname, email, grade, team_id, role, status, must_change_password,
-                   created_at, updated_at, password_hash, token_ver
-            FROM `user`
+    static final String PROFILE_COLUMNS = """
+            id, username, nickname, email, grade, team_id, role, status, must_change_password, created_at, updated_at
             """;
+    private static final String SELECT_USER = """
+            SELECT %s, password_hash, token_ver
+            FROM `user`
+            """.formatted(PROFILE_COLUMNS.strip());
 
     private final JdbcTemplate jdbc;
 
@@ -67,28 +69,44 @@ class AuthRepository {
     }
 
     /**
-     * 插入启用且无需首次改密的队员。
+     * 按主键顺序锁定操作者和目标，统一成员管理和密码重置的锁顺序。
+     *
+     * @return 按操作者、目标顺序返回账号，缺失账号保留为空
+     */
+    LockedAccounts lockAccounts(long actorId, long targetId) {
+        Optional<Account> first = lockById(Math.min(actorId, targetId));
+        Optional<Account> second = actorId == targetId ? first : lockById(Math.max(actorId, targetId));
+        return actorId <= targetId ? new LockedAccounts(first, second) : new LockedAccounts(second, first);
+    }
+
+    /**
+     * 创建启用账号，由调用方指定角色和首次改密要求。
      *
      * @param username 用于登录的唯一用户名
      * @param nickname 对外显示的昵称
      * @param email 可选邮箱，未填写时为 {@code null}
      * @param grade 入学年份
      * @param hash 初始密码的 BCrypt 哈希
+     * @param role 已由调用方校验的账号角色
+     * @param mustChangePassword 是否必须在首次登录后改密
      * @return 数据库生成的账号主键
      */
-    long insertMember(String username, String nickname, String email, int grade, String hash) {
+    long insertAccount(String username, String nickname, String email, int grade, String hash,
+                       Role role, boolean mustChangePassword) {
         var keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
                     INSERT INTO `user` (username, nickname, email, grade, password_hash, role, status,
                                         must_change_password)
-                    VALUES (?, ?, ?, ?, ?, 'MEMBER', 'ACTIVE', FALSE)
+                    VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
                     """, Statement.RETURN_GENERATED_KEYS);
             statement.setString(1, username);
             statement.setString(2, nickname);
             statement.setString(3, email);
             statement.setInt(4, grade);
             statement.setString(5, hash);
+            statement.setString(6, role.name());
+            statement.setBoolean(7, mustChangePassword);
             return statement;
         }, keyHolder);
         return Objects.requireNonNull(keyHolder.getKey()).longValue();
@@ -147,15 +165,22 @@ class AuthRepository {
      * @throws SQLException 无法读取结果集中的字段
      */
     private Account readAccount(ResultSet row, int rowNumber) throws SQLException {
+        return new Account(readProfile(row, rowNumber), row.getString("password_hash"), row.getInt("token_ver"));
+    }
+
+    /** 将用户表的公开字段映射为共享资料响应。 */
+    static Profile readProfile(ResultSet row, int rowNumber) throws SQLException {
         Long teamId = row.getObject("team_id", Long.class);
-        var profile = new Profile(row.getString("id"), row.getString("username"), row.getString("nickname"),
+        return new Profile(row.getString("id"), row.getString("username"), row.getString("nickname"),
                 row.getString("email"), row.getInt("grade"), teamId == null ? null : teamId.toString(),
                 Role.valueOf(row.getString("role")), row.getString("status"),
                 row.getBoolean("must_change_password"),
                 row.getObject("created_at", LocalDateTime.class).atOffset(ZoneOffset.UTC),
                 row.getObject("updated_at", LocalDateTime.class).atOffset(ZoneOffset.UTC));
-        return new Account(profile, row.getString("password_hash"), row.getInt("token_ver"));
     }
+
+    /** 保存按身份归位的两个加锁账号。 */
+    record LockedAccounts(Optional<Account> actor, Optional<Account> target) {}
 
     /** 保存认证所需的数据库账号快照。 */
     record Account(Profile profile, String passwordHash, int tokenVersion) {

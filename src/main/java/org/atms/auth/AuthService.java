@@ -1,7 +1,6 @@
 package org.atms.auth;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.atms.auth.AuthRepository.Account;
@@ -46,23 +45,19 @@ public class AuthService {
         validateName(username);
         validateName(nickname);
         validateNewPassword(password);
-        if (email != null && email.codePointCount(0, email.length()) > 255) {
-            throw AuthError.INVALID_REQUEST.failure();
-        }
+        validateEmailLength(email);
         String savedEmail = "".equals(email) ? null : email;
+        return createAccount(username, nickname, savedEmail, grade, passwords.encode(password), Role.MEMBER, false);
+    }
+
+    /** 保存已验证的账号资料和密码哈希，并返回无凭据的资料。 */
+    Profile createAccount(String username, String nickname, String email, int grade, String hash,
+                          Role role, boolean mustChangePassword) {
         try {
-            long id = users.insertMember(username, nickname, savedEmail, grade, passwords.encode(password));
+            long id = users.insertAccount(username, nickname, email, grade, hash, role, mustChangePassword);
             return users.findById(id).orElseThrow(AuthError.INTERNAL_ERROR::failure).profile();
         } catch (DuplicateKeyException ex) {
-            // MySQL may prefix the named constraint with the table name.
-            String message = ex.getMostSpecificCause().getMessage();
-            if (isUniqueKey(message, "uk_user_username")) {
-                throw AuthError.USERNAME_ALREADY_EXISTS.failure();
-            }
-            if (isUniqueKey(message, "uk_user_email")) {
-                throw AuthError.EMAIL_ALREADY_EXISTS.failure();
-            }
-            throw ex;
+            throw duplicateAccount(ex);
         }
     }
 
@@ -136,26 +131,33 @@ public class AuthService {
         String hash = passwords.encode(tempPassword);
 
         long actorId = session.identity().id();
-        // Lock both accounts in primary-key order before deciding whether the write is allowed.
-        Optional<Account> first = users.lockById(Math.min(actorId, targetId));
-        Optional<Account> second = actorId == targetId ? first : users.lockById(Math.max(actorId, targetId));
-        Account actor = (actorId <= targetId ? first : second).orElseThrow(AuthError.TOKEN_REVOKED::failure);
-        validateSession(actor, session.identity());
-        if (actor.profile().mustChangePassword()) {
-            throw AuthError.PASSWORD_CHANGE_REQUIRED.failure();
-        }
-        Role actorRole = actor.profile().role();
+        var locked = users.lockAccounts(actorId, targetId);
+        Role actorRole = requireFullSession(session, locked.actor().orElseThrow(AuthError.TOKEN_REVOKED::failure));
         if (actorRole == Role.MEMBER) {
             throw AuthError.FORBIDDEN.failure();
         }
 
-        Account target = (actorId <= targetId ? second : first).orElseThrow(AuthError.USER_NOT_FOUND::failure);
+        Account target = locked.target().orElseThrow(AuthError.USER_NOT_FOUND::failure);
         Role targetRole = target.profile().role();
-        if (actorId == targetId || targetRole == Role.SUPER_ADMIN
-                || (actorRole == Role.ADMIN && targetRole != Role.MEMBER)) {
+        if (actorId == targetId || !canManage(actorRole, targetRole)) {
             throw AuthError.FORBIDDEN.failure();
         }
         users.resetPassword(targetId, hash);
+    }
+
+    /** 用事务内读到的账号复核完整会话，并返回当前角色。 */
+    Role requireFullSession(Session session, Account actor) {
+        validateSession(actor, session.identity());
+        if (actor.profile().mustChangePassword()) {
+            throw AuthError.PASSWORD_CHANGE_REQUIRED.failure();
+        }
+        return actor.profile().role();
+    }
+
+    /** 判断操作者角色是否有权管理目标角色，资源归属由调用方检查。 */
+    static boolean canManage(Role actor, Role target) {
+        return (actor == Role.ADMIN && target == Role.MEMBER)
+                || (actor == Role.SUPER_ADMIN && target != Role.SUPER_ADMIN);
     }
 
     /**
@@ -213,11 +215,24 @@ public class AuthService {
      *
      * @param value 待验证的用户名或昵称
      */
-    private void validateName(String value) {
+    static void validateName(String value) {
         if (value.isBlank() || value.codePointCount(0, value.length()) > 64
                 || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
             throw AuthError.INVALID_REQUEST.failure();
         }
+    }
+
+    /** 限制邮箱长度，使注册、开户和资料更新符合用户表的约束。 */
+    static void validateEmailLength(String value) {
+        if (value != null && value.codePointCount(0, value.length()) > 255) {
+            throw AuthError.INVALID_REQUEST.failure();
+        }
+    }
+
+    /** 按 Auth 的密码规则验证并计算 BCrypt 哈希。 */
+    String hashNewPassword(String value) {
+        validateNewPassword(value);
+        return passwords.encode(value);
     }
 
     /**
@@ -250,8 +265,20 @@ public class AuthService {
      * @param key 迁移脚本中定义的唯一键名
      * @return 消息末尾匹配指定键名时为 {@code true}，允许表名前缀
      */
-    private boolean isUniqueKey(String message, String key) {
+    private static boolean isUniqueKey(String message, String key) {
         return message != null && (message.endsWith("'" + key + "'") || message.endsWith("." + key + "'"));
+    }
+
+    /** 将用户表已知的唯一键冲突映射为公开错误。 */
+    static RuntimeException duplicateAccount(DuplicateKeyException conflict) {
+        String message = conflict.getMostSpecificCause().getMessage();
+        if (isUniqueKey(message, "uk_user_username")) {
+            return AuthError.USERNAME_ALREADY_EXISTS.failure();
+        }
+        if (isUniqueKey(message, "uk_user_email")) {
+            return AuthError.EMAIL_ALREADY_EXISTS.failure();
+        }
+        return conflict;
     }
 
     /**
