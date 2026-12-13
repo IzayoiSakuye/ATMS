@@ -1,4 +1,4 @@
-package org.atms.oj;
+package org.atms.analytics;
 
 import static org.atms.oj.OjData.businessDate;
 import static org.atms.oj.OjData.dayStart;
@@ -8,10 +8,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.atms.analytics.TrainingAnalyticsData.ContestRow;
+import org.atms.analytics.TrainingAnalyticsData.RatingObservation;
 import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
-import org.atms.oj.TrainingAnalyticsData.ContestRow;
-import org.atms.oj.TrainingAnalyticsData.RatingObservation;
+import org.atms.oj.TrainingDateRange;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -21,10 +22,12 @@ import org.springframework.stereotype.Repository;
 class TrainingAnalyticsRepository {
     private final NamedParameterJdbcTemplate jdbc;
 
+    /** 使用训练分析事务的数据源。 */
     TrainingAnalyticsRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
+    /** 读取该成员已发生的手填和已确认覆盖的自动比赛。 */
     List<ContestRow> contests(long userId, LocalDate today, LocalDateTime now) {
         return jdbc.query("""
                 SELECT a.id AS account_id, a.platform, c.contest_id, c.contest_name, c.contest_date,
@@ -55,6 +58,7 @@ class TrainingAnalyticsRepository {
                 });
     }
 
+    /** 按平台读取区间内观测及可用于基准的历史 Rating。 */
     List<RatingObservation> ratings(List<Long> ids, Platform platform, TrainingDateRange range) {
         if (ids.isEmpty()) {
             return List.of();
@@ -66,6 +70,7 @@ class TrainingAnalyticsRepository {
         return manualRatings(params, range);
     }
 
+    /** 读取确认覆盖内的 CF Rated 比赛记录。 */
     private List<RatingObservation> automaticRatings(MapSqlParameterSource params, TrainingDateRange range) {
         params.addValue("start", dayStart(range.startDate())).addValue("end", dayStart(range.endDate()));
         return jdbc.query("""
@@ -83,6 +88,7 @@ class TrainingAnalyticsRepository {
                 row.getBoolean("baseline_eligible")));
     }
 
+    /** 读取其他平台明确填写的日报 Rating。 */
     private List<RatingObservation> manualRatings(MapSqlParameterSource params, TrainingDateRange range) {
         params.addValue("end", range.endDate());
         return jdbc.query("""

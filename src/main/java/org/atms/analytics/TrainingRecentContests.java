@@ -1,4 +1,4 @@
-package org.atms.oj;
+package org.atms.analytics;
 
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.nullsLast;
@@ -12,10 +12,10 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.atms.analytics.TrainingAnalyticsData.ContestRow;
+import org.atms.analytics.TrainingAnalyticsData.RecentContest;
 import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
-import org.atms.oj.TrainingAnalyticsData.ContestRow;
-import org.atms.oj.TrainingAnalyticsData.RecentContest;
 
 /** 按已确认的外部比赛标识归并成绩，并投影公开信息。 */
 final class TrainingRecentContests {

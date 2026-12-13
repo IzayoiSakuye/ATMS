@@ -1,4 +1,4 @@
-package org.atms.oj;
+package org.atms.analytics;
 
 import static java.time.DayOfWeek.MONDAY;
 import static java.time.temporal.TemporalAdjusters.previousOrSame;
@@ -8,9 +8,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 import org.atms.auth.AuthError;
+import org.atms.oj.OjInput;
+import org.atms.oj.TrainingDateRange;
 
-/** 校验统计范围、分页和成员筛选。 */
+/** 校验训练周报的所选周和趋势的成员筛选。 */
 final class TrainingAnalyticsInput {
+    /** 训练分析输入校验的命名空间。 */
     private TrainingAnalyticsInput() {}
 
     /** 按上海自然日解析已结束的周，区间右端为下周一。 */
@@ -28,6 +31,7 @@ final class TrainingAnalyticsInput {
         return new TrainingDateRange(start, start.plusWeeks(1));
     }
 
+    /** 校验成员主键并移除重复值，空筛选表示全体成员。 */
     static List<Long> members(List<String> values) {
         if (values == null) {
             return List.of();

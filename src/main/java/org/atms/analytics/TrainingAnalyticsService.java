@@ -1,4 +1,4 @@
-package org.atms.oj;
+package org.atms.analytics;
 
 import static org.atms.oj.OjData.SHANGHAI;
 import static org.atms.oj.OjData.businessDate;
@@ -15,22 +15,25 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.atms.analytics.TrainingAnalyticsData.MemberTrend;
+import org.atms.analytics.TrainingAnalyticsData.Overview;
+import org.atms.analytics.TrainingAnalyticsData.RatingDay;
+import org.atms.analytics.TrainingAnalyticsData.RatingObservation;
+import org.atms.analytics.TrainingAnalyticsData.Totals;
+import org.atms.analytics.TrainingAnalyticsData.Trends;
+import org.atms.analytics.TrainingWeeklyReport.Activity;
+import org.atms.analytics.TrainingWeeklyReport.MemberWeek;
+import org.atms.analytics.TrainingWeeklyReport.ReportCoverage;
+import org.atms.analytics.TrainingWeeklyReport.TeamDay;
 import org.atms.auth.ActiveMembers;
 import org.atms.auth.ActiveMembers.Member;
 import org.atms.auth.AuthError;
 import org.atms.auth.AuthService.Session;
+import org.atms.oj.DailyCoverage;
 import org.atms.oj.OjData.Platform;
-import org.atms.oj.TrainingAnalyticsData.MemberTrend;
-import org.atms.oj.TrainingAnalyticsData.Overview;
-import org.atms.oj.TrainingAnalyticsData.RatingDay;
-import org.atms.oj.TrainingAnalyticsData.RatingObservation;
-import org.atms.oj.TrainingAnalyticsData.Totals;
-import org.atms.oj.TrainingAnalyticsData.Trends;
+import org.atms.oj.TrainingDailyReports;
 import org.atms.oj.TrainingDailyReports.Day;
-import org.atms.oj.TrainingWeeklyReport.Activity;
-import org.atms.oj.TrainingWeeklyReport.MemberWeek;
-import org.atms.oj.TrainingWeeklyReport.ReportCoverage;
-import org.atms.oj.TrainingWeeklyReport.TeamDay;
+import org.atms.oj.TrainingDateRange;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +46,7 @@ class TrainingAnalyticsService {
     private final TrainingDailyReports reports;
     private final ActiveMembers activeMembers;
 
+    /** 组合已发布的比赛、有效日报和在队成员查询。 */
     TrainingAnalyticsService(TrainingAnalyticsRepository training, TrainingDailyReports reports,
                              ActiveMembers activeMembers) {
         this.training = training;
@@ -50,6 +54,7 @@ class TrainingAnalyticsService {
         this.activeMembers = activeMembers;
     }
 
+    /** 汇总训练历史及热力图范围，并附上近期比赛。 */
     Overview overview(Session actor, long userId, String from, String to) {
         activeMembers.requireActive(actor);
         Member member = activeMembers.find(userId).orElseThrow(AuthError.USER_NOT_FOUND::failure);
@@ -68,6 +73,7 @@ class TrainingAnalyticsService {
                 totals, day(history, today), range.dates().stream().map(date -> day(history, date)).toList(), contests);
     }
 
+    /** 查询所选在队成员的训练和 Rating 趋势。 */
     Trends trends(Session actor, String from, String to, Platform platform, List<Long> memberIds) {
         activeMembers.requireActive(actor);
         LocalDate today = businessDate(now());
@@ -131,6 +137,7 @@ class TrainingAnalyticsService {
                 submissions, solved, membersWithReports, teamSize, coverage.recordedSlots(), coverage.expectedSlots());
     }
 
+    /** 将单名成员的有效日报和可确认归属的 Rating 对齐到自然日。 */
     private MemberTrend memberTrend(Member member, TrainingDateRange range, List<LocalDate> dates,
                                     List<RatingObservation> observations) {
         RatingObservation baseline = baseline(observations, range.startDate());
@@ -161,6 +168,7 @@ class TrainingAnalyticsService {
         return uniqueAccount(prior.stream().takeWhile(row -> row.date().equals(latestDate)).toList());
     }
 
+    /** 同日观测归属同一账号时，取已按时间排序的最新一条。 */
     private RatingObservation uniqueAccount(List<RatingObservation> sameDay) {
         if (sameDay.isEmpty()) {
             return null;
@@ -169,6 +177,7 @@ class TrainingAnalyticsService {
         return sameDay.stream().allMatch(row -> row.accountId() == latest.accountId()) ? latest : null;
     }
 
+    /** 为区间内没有有效日报的日期保留缺失项。 */
     private Day day(Map<LocalDate, Day> days, LocalDate date) {
         Day known = days.get(date);
         return known == null ? new Day(date, null, null, DailyCoverage.MISSING, false, List.of()) : known;

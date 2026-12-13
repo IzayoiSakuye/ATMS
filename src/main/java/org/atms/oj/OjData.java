@@ -11,14 +11,15 @@ import java.util.Locale;
 import java.util.Map;
 
 /** 定义 OJ 模块的领域对象及个人主页需要的响应。 */
-final class OjData {
-    static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
+public final class OjData {
+    /** 训练数据统计使用的业务时区。 */
+    public static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
 
     /** OJ 模型及时间转换的命名空间。 */
     private OjData() {}
 
     /** 已开放的平台。 */
-    enum Platform { CODEFORCES, LUOGU, NOWCODER, ATCODER, LEETCODE, HUTOJ, QOJ, OTHER }
+    public enum Platform { CODEFORCES, LUOGU, NOWCODER, ATCODER, LEETCODE, HUTOJ, QOJ, OTHER }
 
     /** 最新同步任务的持久化状态。 */
     enum SyncStatus { PENDING, RUNNING, SUCCESS, FAILED }
@@ -37,7 +38,7 @@ final class OjData {
     }
 
     /** 平台无关的参赛方式。 */
-    enum ParticipantType { OFFICIAL, VIRTUAL, PRACTICE, OUT_OF_COMPETITION, MANAGER, OTHER, UNKNOWN }
+    public enum ParticipantType { OFFICIAL, VIRTUAL, PRACTICE, OUT_OF_COMPETITION, MANAGER, OTHER, UNKNOWN }
 
     /** 带稳定外部标识和提交时间的公开提交。 */
     record Submission(long id, String problemId, String contestId, String name, String difficulty,
@@ -104,7 +105,7 @@ final class OjData {
     }
 
     /** 获取毫秒精度的 UTC 数据库时间。 */
-    static LocalDateTime now() {
+    public static LocalDateTime now() {
         return utc(Instant.now().truncatedTo(ChronoUnit.MILLIS));
     }
 
@@ -114,17 +115,17 @@ final class OjData {
     }
 
     /** 将可能为空的数据库时间转回绝对时间。 */
-    static Instant instant(LocalDateTime time) {
+    public static Instant instant(LocalDateTime time) {
         return time == null ? null : time.toInstant(ZoneOffset.UTC);
     }
 
     /** 将上海自然日零点转换为对应的 UTC 时刻。 */
-    static LocalDateTime dayStart(LocalDate date) {
+    public static LocalDateTime dayStart(LocalDate date) {
         return utc(date.atStartOfDay(SHANGHAI).toInstant());
     }
 
     /** 获取 UTC 时刻对应的上海自然日。 */
-    static LocalDate businessDate(LocalDateTime time) {
+    public static LocalDate businessDate(LocalDateTime time) {
         return instant(time).atZone(SHANGHAI).toLocalDate();
     }
 }

@@ -1,4 +1,4 @@
-package org.atms.oj;
+package org.atms.analytics;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -11,6 +11,7 @@ import org.atms.oj.TrainingDailyReports.Day;
 
 /** 训练统计的只读投影。账号归属等内部字段仅用于查询结果计算。 */
 final class TrainingAnalyticsData {
+    /** 训练分析投影的命名空间。 */
     private TrainingAnalyticsData() {}
 
     record Totals(Long totalSubmissions, Long totalDailySolved, int recordedDays, int coveredDays) {}

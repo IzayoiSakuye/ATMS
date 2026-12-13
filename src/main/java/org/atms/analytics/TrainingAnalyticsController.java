@@ -1,12 +1,14 @@
-package org.atms.oj;
+package org.atms.analytics;
 
 import java.util.List;
 
+import org.atms.analytics.TrainingAnalyticsData.Overview;
+import org.atms.analytics.TrainingAnalyticsData.Trends;
 import org.atms.auth.ApiResponse;
 import org.atms.auth.AuthService.Session;
 import org.atms.oj.OjData.Platform;
-import org.atms.oj.TrainingAnalyticsData.Overview;
-import org.atms.oj.TrainingAnalyticsData.Trends;
+import org.atms.oj.OjError;
+import org.atms.oj.OjInput;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -22,10 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 class TrainingAnalyticsController {
     private final TrainingAnalyticsService service;
 
+    /** 使用训练分析服务提供只读数据。 */
     TrainingAnalyticsController(TrainingAnalyticsService service) {
         this.service = service;
     }
 
+    /** 返回所选成员的训练概览与近期比赛。 */
     @GetMapping("/users/{user_id}/overview")
     ApiResponse<Overview> overview(@AuthenticationPrincipal Session actor, @PathVariable("user_id") String userId,
             @RequestParam(name = "start_date", required = false) String start,
@@ -33,6 +37,7 @@ class TrainingAnalyticsController {
         return ApiResponse.success(service.overview(actor, OjInput.id(userId), start, end));
     }
 
+    /** 返回所选成员的训练量和所选平台 Rating 趋势。 */
     @GetMapping("/trends")
     ApiResponse<Trends> trends(@AuthenticationPrincipal Session actor,
             @RequestParam(name = "start_date", required = false) String start,
@@ -51,9 +56,9 @@ class TrainingAnalyticsController {
         return ApiResponse.success(service.weeklyReport(actor, weekStart));
     }
 
+    /** 沿用 OJ 平台参数原有的错误响应。 */
     @ExceptionHandler(OjError.Failure.class)
     ResponseEntity<ApiResponse<Void>> failure(OjError.Failure failure) {
-        return ResponseEntity.status(failure.error.status)
-                .body(new ApiResponse<>(failure.error.name(), failure.error.message, null));
+        return failure.response();
     }
 }
