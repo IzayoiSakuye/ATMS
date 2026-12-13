@@ -6,6 +6,7 @@ import RankingPanel from './training/RankingPanel.vue'
 import RecentContests from './training/RecentContests.vue'
 import TodayTraining from './training/TodayTraining.vue'
 import TrendsPanel from './training/TrendsPanel.vue'
+import WeeklyReportPanel from './training/WeeklyReportPanel.vue'
 import { useTrainingRequest } from './training/useTrainingRequest.ts'
 
 const { canManageUsers, identity } = useAuthSession()
@@ -35,4 +36,5 @@ const { data, loading, error, reload } = useTrainingRequest(() => identity.value
     <TrendsPanel />
     <PlatformRankingPanel v-if="canManageUsers && identity?.status === 'ACTIVE'" :key="identity.id" />
   </section>
+  <WeeklyReportPanel v-if="canManageUsers && identity?.status === 'ACTIVE'" :key="identity.id" />
 </template>

@@ -41,6 +41,31 @@ interface Member {
   nickname: string
 }
 
+export interface WeeklyActivity {
+  submissions: number | null
+  daily_solved: number | null
+  coverage: {
+    recorded_slots: number
+    expected_slots: number
+    complete_slots: number
+    partial_slots: number
+    missing_slots: number
+  }
+}
+
+export interface TrainingWeeklyReport {
+  week_start: string
+  week_end: string
+  time_zone: string
+  team_size: number
+  members_with_reports: number
+  totals: WeeklyActivity
+  daily: { statistic_date: string; totals: WeeklyActivity }[]
+  members: (Member & { totals: WeeklyActivity })[]
+  metric_description: string
+  summary: string
+}
+
 export interface TrainingOverview extends TrainingDates, Member {
   totals: {
     total_submissions: number | null
@@ -103,6 +128,11 @@ export function getTrainingOverview(token: string, signal: AbortSignal, userId: 
   return ojRequest<TrainingOverview>(
     `/analytics/training/users/${encodeURIComponent(userId)}/overview`, token, { signal },
   )
+}
+
+export function getTrainingWeeklyReport(token: string, signal: AbortSignal, weekStart: string) {
+  const query = weekStart ? `?${new URLSearchParams({ week_start: weekStart })}` : ''
+  return ojRequest<TrainingWeeklyReport>(`/analytics/training/weekly-report${query}`, token, { signal })
 }
 
 export function getTrainingRankings(token: string, signal: AbortSignal, dates: TrainingDates, page: number) {
