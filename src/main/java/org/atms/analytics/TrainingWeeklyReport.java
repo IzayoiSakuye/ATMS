@@ -1,4 +1,4 @@
-package org.atms.oj;
+package org.atms.analytics;
 
 import java.time.LocalDate;
 import java.util.List;

@@ -9,14 +9,14 @@ import org.atms.auth.AuthError;
 import org.atms.oj.OjData.Platform;
 
 /** 校验 OJ 路径、过滤条件与输入标识。 */
-final class OjInput {
+public final class OjInput {
     private static final Pattern ID = Pattern.compile("[1-9][0-9]{0,18}");
 
     /** OJ 请求校验的命名空间。 */
     private OjInput() {}
 
     /** 将字符串形式的主键安全转换为有符号 BIGINT。 */
-    static long id(String value) {
+    public static long id(String value) {
         if (value == null || !ID.matcher(value).matches()) {
             throw AuthError.INVALID_REQUEST.failure();
         }
@@ -25,6 +25,18 @@ final class OjInput {
         } catch (NumberFormatException ex) {
             throw AuthError.INVALID_REQUEST.failure();
         }
+    }
+
+    /** 读取分页正整数并检查上限。 */
+    static int positive(String value, int defaultValue, int max) {
+        if (value == null) {
+            return defaultValue;
+        }
+        long parsed = id(value);
+        if (parsed > max) {
+            throw AuthError.INVALID_REQUEST.failure();
+        }
+        return (int) parsed;
     }
 
     /** 读取平台，只有可省略的接口可以使用默认值。 */
@@ -36,7 +48,7 @@ final class OjInput {
     }
 
     /** 填报接受已公布的平台枚举。 */
-    static Platform reportPlatform(String value) {
+    public static Platform reportPlatform(String value) {
         try {
             return Platform.valueOf(value == null ? "" : value);
         } catch (IllegalArgumentException ex) {
@@ -45,7 +57,7 @@ final class OjInput {
     }
 
     /** 校验可选日期过滤值和 MySQL DATE 的年份范围。 */
-    static LocalDate reportDate(String value) {
+    public static LocalDate reportDate(String value) {
         if (value == null) {
             return null;
         }

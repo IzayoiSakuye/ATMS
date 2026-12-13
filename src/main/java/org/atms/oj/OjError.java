@@ -1,9 +1,11 @@
 package org.atms.oj;
 
+import org.atms.auth.ApiResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 
 /** OJ 专属业务错误及可安全公开的消息。 */
-enum OjError {
+public enum OjError {
     INVALID_PLATFORM(HttpStatus.BAD_REQUEST, "平台枚举不受支持"),
     INVALID_IDENTIFIER(HttpStatus.BAD_REQUEST, "OJ 账号标识格式非法"),
     EXTERNAL_ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "外部 OJ 账号不存在"),
@@ -35,7 +37,7 @@ enum OjError {
     }
 
     /** 可携带 Codeforces 建议等待秒数的业务失败。 */
-    static final class Failure extends RuntimeException {
+    public static final class Failure extends RuntimeException {
         final OjError error;
         final Long retryAfter;
 
@@ -44,6 +46,11 @@ enum OjError {
             super(error.message);
             this.error = error;
             this.retryAfter = retryAfter;
+        }
+
+        /** 将查询参数错误映射为现有 OJ HTTP 错误信封。 */
+        public ResponseEntity<ApiResponse<Void>> response() {
+            return ResponseEntity.status(error.status).body(new ApiResponse<>(error.name(), error.message, null));
         }
     }
 }

@@ -19,7 +19,6 @@ import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
 import org.atms.oj.OjReportData.Contest;
 import org.atms.oj.OjReportData.ContestFields;
-import org.atms.oj.OjReportData.Coverage;
 import org.atms.oj.OjReportData.Daily;
 import org.atms.oj.OjReportData.RefreshRequest;
 import org.atms.oj.OjReportData.ReportAccount;
@@ -268,8 +267,8 @@ class OjReportRepository {
     /** 为精确日计数、部分可用和缺失提供同一个响应结构。 */
     private Daily dailyView(DailyRow row, Counts counts, Integer rating, Source source, LocalDateTime time) {
         ReportAccount account = row.account();
-        Coverage coverage = counts.submissions() == null ? Coverage.MISSING
-                : counts.solved() == null ? Coverage.PARTIAL : Coverage.COMPLETE;
+        DailyCoverage coverage = counts.submissions() == null ? DailyCoverage.MISSING
+                : counts.solved() == null ? DailyCoverage.PARTIAL : DailyCoverage.COMPLETE;
         return new Daily(Long.toString(account.id()), account.platform(), account.username(), row.date(),
                 counts.submissions(), counts.solved(), rating, source, instant(time), coverage);
     }

@@ -1,4 +1,4 @@
-package org.atms.oj;
+package org.atms.analytics;
 
 import static org.atms.oj.OjData.businessDate;
 import static org.atms.oj.OjData.dayStart;
@@ -7,45 +7,27 @@ import static org.atms.oj.OjData.instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
+import org.atms.analytics.TrainingAnalyticsData.ContestRow;
+import org.atms.analytics.TrainingAnalyticsData.RatingObservation;
 import org.atms.oj.OjData.ParticipantType;
 import org.atms.oj.OjData.Platform;
-import org.atms.oj.TrainingAnalyticsData.ContestRow;
-import org.atms.oj.TrainingAnalyticsData.DateRange;
-import org.atms.oj.TrainingAnalyticsData.Member;
-import org.atms.oj.TrainingAnalyticsData.RatingObservation;
-import org.springframework.jdbc.core.RowMapper;
+import org.atms.oj.TrainingDateRange;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** 读取当前成员和本地已发布的比赛、Rating 数据。 */
+/** 读取本地已发布的比赛和 Rating 数据。 */
 @Repository
 class TrainingAnalyticsRepository {
-    private static final RowMapper<Member> MEMBER = (row, n) ->
-            new Member(row.getLong("id"), row.getString("nickname"));
-
     private final NamedParameterJdbcTemplate jdbc;
 
+    /** 使用训练分析事务的数据源。 */
     TrainingAnalyticsRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
-    Optional<Member> member(long userId) {
-        return jdbc.query("""
-                SELECT id, nickname FROM `user` WHERE status = 'ACTIVE' AND id = :id
-                """, new MapSqlParameterSource("id", userId), MEMBER).stream().findFirst();
-    }
-
-    List<Member> members(List<Long> ids) {
-        String sql = "SELECT id, nickname FROM `user` WHERE status = 'ACTIVE'";
-        if (ids.isEmpty()) {
-            return jdbc.query(sql + " ORDER BY id", MEMBER);
-        }
-        return jdbc.query(sql + " AND id IN (:ids) ORDER BY id", new MapSqlParameterSource("ids", ids), MEMBER);
-    }
-
+    /** 读取该成员已发生的手填和已确认覆盖的自动比赛。 */
     List<ContestRow> contests(long userId, LocalDate today, LocalDateTime now) {
         return jdbc.query("""
                 SELECT a.id AS account_id, a.platform, c.contest_id, c.contest_name, c.contest_date,
@@ -76,7 +58,8 @@ class TrainingAnalyticsRepository {
                 });
     }
 
-    List<RatingObservation> ratings(List<Long> ids, Platform platform, DateRange range) {
+    /** 按平台读取区间内观测及可用于基准的历史 Rating。 */
+    List<RatingObservation> ratings(List<Long> ids, Platform platform, TrainingDateRange range) {
         if (ids.isEmpty()) {
             return List.of();
         }
@@ -87,7 +70,8 @@ class TrainingAnalyticsRepository {
         return manualRatings(params, range);
     }
 
-    private List<RatingObservation> automaticRatings(MapSqlParameterSource params, DateRange range) {
+    /** 读取确认覆盖内的 CF Rated 比赛记录。 */
+    private List<RatingObservation> automaticRatings(MapSqlParameterSource params, TrainingDateRange range) {
         params.addValue("start", dayStart(range.startDate())).addValue("end", dayStart(range.endDate()));
         return jdbc.query("""
                 SELECT a.user_id, a.id AS account_id, c.contest_start_at, c.new_rating AS rating,
@@ -104,7 +88,8 @@ class TrainingAnalyticsRepository {
                 row.getBoolean("baseline_eligible")));
     }
 
-    private List<RatingObservation> manualRatings(MapSqlParameterSource params, DateRange range) {
+    /** 读取其他平台明确填写的日报 Rating。 */
+    private List<RatingObservation> manualRatings(MapSqlParameterSource params, TrainingDateRange range) {
         params.addValue("end", range.endDate());
         return jdbc.query("""
                 SELECT a.user_id, a.id AS account_id, s.statistic_date, s.daily_rating AS rating
